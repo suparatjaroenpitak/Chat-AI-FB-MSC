@@ -14,6 +14,7 @@ export default async function ProductDetailPage({
 
   const aff = await resolveProductAffiliateLink(product.id, "facebookpage", "website");
   const specs = (product.specs ?? {}) as Record<string, unknown>;
+  const hasRealAffiliate = Boolean(aff?.isDirectShopeeAffiliate && aff.url);
 
   return (
     <div className="mx-auto max-w-4xl px-6 py-12">
@@ -21,12 +22,12 @@ export default async function ProductDetailPage({
         ← MSC Computer Store
       </Link>
       <div className="mt-4 grid gap-8 rounded-2xl border border-slate-800 bg-slate-900 p-8 md:grid-cols-2">
-        <div>
+        <div className="flex items-center justify-center overflow-hidden rounded-xl border border-slate-800 bg-slate-950 p-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={product.imageUrl}
             alt={product.name}
-            className="w-full rounded-xl border border-slate-800 object-cover"
+            className="max-h-96 w-full rounded-lg object-contain"
           />
         </div>
         <div className="space-y-4">
@@ -51,19 +52,29 @@ export default async function ProductDetailPage({
               ))}
             </dl>
           </div>
-          {aff?.isDirectShopeeAffiliate && (
+
+          {hasRealAffiliate ? (
             <a
-              href={aff.url}
+              href={`/api/go/${product.id}?subId=facebookpage`}
               target="_blank"
               rel="noopener noreferrer"
-              className="block w-full rounded-xl bg-orange-500 px-5 py-3 text-center text-sm font-bold text-white hover:bg-orange-400"
+              className="block w-full rounded-xl bg-orange-500 px-5 py-3.5 text-center text-sm font-bold text-white shadow-lg shadow-orange-500/20 transition hover:bg-orange-400"
             >
-              ซื้อผ่าน Shopee Affiliate
+              🛒 กดซื้อผ่าน Shopee (รับประกันของแท้)
             </a>
+          ) : (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+              สินค้านี้ยังไม่ได้ผุกลิงก์ Shopee Affiliate ของร้าน — แอดมินสามารถใส่ลิงก์ได้ที่หน้า{" "}
+              <Link href="/admin" className="underline font-semibold">
+                Admin → Product Catalog &amp; Affiliate
+              </Link>
+            </div>
           )}
+
           <p className="text-xs text-slate-400">
-            อัปเดตราคาล่าสุด: {product.priceUpdatedAt.toLocaleDateString("th-TH")} • ราคาอาจเปลี่ยนแปลงได้ •
-            MSC Computer Store อาจได้รับค่าคอมมิชชันจากการแนะนำสินค้า (Affiliate)
+            อัปเดตราคาล่าสุด: {product.priceUpdatedAt.toLocaleDateString("th-TH")} •
+            ราคาอาจเปลี่ยนแปลงได้ • MSC Computer Store อาจได้รับค่าคอมมิชชันจากการแนะนำสินค้า
+            (Affiliate)
           </p>
         </div>
       </div>
