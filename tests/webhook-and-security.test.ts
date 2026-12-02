@@ -6,7 +6,7 @@ import {
   validateSafeExternalUrl,
   validateFileUpload,
 } from "@/lib/security/prompt-guard";
-import { extractWebhookItems } from "@/app/api/webhooks/messenger/route";
+import { extractWebhookItems } from "@/lib/messenger/webhook-parser";
 
 describe("Security, Crypto & Meta Webhook Verification", () => {
   it("encrypts and decrypts Page Access Tokens with AES-256-GCM", () => {

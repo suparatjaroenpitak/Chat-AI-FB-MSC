@@ -1,8 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
-import crypto from "crypto";
+import { NextRequest, NextResponse, after } from "next/server";
 import { getEnv } from "@/lib/env";
 import { verifyMetaSignature, decryptSecret } from "@/lib/crypto";
 import { metaWebhookSchema } from "@/lib/messenger/client";
+import { extractWebhookItems } from "@/lib/messenger/webhook-parser";
+import { processInboundMessage } from "@/lib/messenger/processor";
+import { processCommentEvent } from "@/lib/messenger/comment-automation";
 import { prisma } from "@/lib/prisma";
 import { enqueueJob, QUEUE_NAMES } from "@/workers/queues";
 import { logger } from "@/lib/logger";
@@ -46,96 +48,6 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 
   logger.warn("webhook", "Meta webhook verification failed", { mode });
   return NextResponse.json({ error: "Forbidden: Invalid verify token" }, { status: 403 });
-}
-
-interface ParsedWebhookItem {
-  idempotencyKey: string;
-  pageId: string;
-  eventType: string;
-  isEcho: boolean;
-  payload: Record<string, unknown>;
-}
-
-export function extractWebhookItems(
-  body: {
-    object: string;
-    entry: Array<{
-      id: string;
-      time?: number;
-      messaging?: Array<Record<string, unknown>>;
-      changes?: Array<Record<string, unknown>>;
-    }>;
-  }
-): ParsedWebhookItem[] {
-  const items: ParsedWebhookItem[] = [];
-
-  for (const entry of body.entry) {
-    const pageId = entry.id;
-
-    // 1. Messenger events
-    if (Array.isArray(entry.messaging)) {
-      for (const ev of entry.messaging) {
-        const msg = ev.message as Record<string, unknown> | undefined;
-        const postback = ev.postback as Record<string, unknown> | undefined;
-        const delivery = ev.delivery as Record<string, unknown> | undefined;
-        const read = ev.read as Record<string, unknown> | undefined;
-        const referral = ev.referral as Record<string, unknown> | undefined;
-        const sender = ev.sender as { id?: string } | undefined;
-        const ts = String(ev.timestamp ?? entry.time ?? Date.now());
-
-        const isEcho = Boolean(msg?.is_echo) || sender?.id === pageId;
-        let eventType = "unknown";
-        let uniqueSeed = `${pageId}:${sender?.id ?? "unknown"}:${ts}`;
-
-        if (msg) {
-          eventType = isEcho ? "message_echoes" : "messages";
-          uniqueSeed = typeof msg.mid === "string" ? `mid:${msg.mid}` : `${uniqueSeed}:msg`;
-        } else if (postback) {
-          eventType = "messaging_postbacks";
-          uniqueSeed = `${uniqueSeed}:pb:${String(postback.payload ?? "")}`;
-        } else if (delivery) {
-          eventType = "message_deliveries";
-          uniqueSeed = `${uniqueSeed}:del:${String(delivery.watermark ?? "")}`;
-        } else if (read) {
-          eventType = "message_reads";
-          uniqueSeed = `${uniqueSeed}:read:${String(read.watermark ?? "")}`;
-        } else if (referral) {
-          eventType = "messaging_referrals";
-          uniqueSeed = `${uniqueSeed}:ref:${String(referral.ref ?? "")}`;
-        }
-
-        const idempotencyKey = crypto.createHash("sha256").update(uniqueSeed).digest("hex");
-        items.push({ idempotencyKey, pageId, eventType, isEcho, payload: ev });
-      }
-    }
-
-    // 2. Feed / Comment events
-    if (Array.isArray(entry.changes)) {
-      for (const ch of entry.changes) {
-        if (ch.field === "feed") {
-          const val = ch.value as Record<string, unknown> | undefined;
-          if (val?.item === "comment" && val?.verb === "add") {
-            const commentId = String(val.comment_id ?? `${pageId}:${Date.now()}`);
-            const from = val.from as { id?: string } | undefined;
-            const isSelfComment = from?.id === pageId;
-            const idempotencyKey = crypto
-              .createHash("sha256")
-              .update(`comment:${commentId}`)
-              .digest("hex");
-            items.push({
-              idempotencyKey,
-              pageId,
-              eventType: "feed_comment",
-              isEcho: isSelfComment,
-              payload: val,
-            });
-          }
-        }
-      }
-    }
-  }
-
-  return items;
 }
 
 /**
@@ -246,18 +158,76 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         ? QUEUE_NAMES.COMMENT_PROCESSING
         : QUEUE_NAMES.MESSENGER_INBOUND;
 
-    await enqueueJob(
-      targetQueue,
-      item.eventType,
-      {
-        webhookEventId: savedEvent.id,
-        idempotencyKey: item.idempotencyKey,
-        pageId: item.pageId,
-        eventType: item.eventType,
-        payload: item.payload,
-      },
-      { jobId: item.idempotencyKey }
-    );
+    const isServerlessMode = Boolean(process.env.VERCEL) || !process.env.REDIS_URL;
+
+    if (isServerlessMode) {
+      // On Vercel Serverless (without persistent worker), run asynchronously via Next.js after()
+      // so Meta receives fast HTTP 200 immediately while AI still processes & replies reliably.
+      after(async () => {
+        try {
+          if (item.eventType === "feed_comment") {
+            const from = item.payload.from as { name?: string } | undefined;
+            await processCommentEvent({
+              pageId: item.pageId,
+              postId: String(item.payload.post_id ?? ""),
+              commentId: String(item.payload.comment_id ?? ""),
+              commenterName: from?.name,
+              message: String(item.payload.message ?? ""),
+            });
+          } else if (item.eventType === "messages" || item.eventType === "messaging_postbacks") {
+            const sender = item.payload.sender as { id?: string } | undefined;
+            const psid = sender?.id;
+            if (psid) {
+              const msg = item.payload.message as
+                | { mid?: string; text?: string; attachments?: Array<{ type?: string; payload?: { url?: string } }> }
+                | undefined;
+              const pb = item.payload.postback as { payload?: string; title?: string } | undefined;
+              const imageUrls = (msg?.attachments ?? [])
+                .filter((a) => a.type === "image" && typeof a.payload?.url === "string")
+                .map((a) => a.payload!.url!);
+              const text = msg?.text ?? pb?.payload ?? pb?.title ?? (imageUrls.length ? "[ส่งรูปภาพ]" : "");
+              if (text) {
+                await processInboundMessage({
+                  pageId: item.pageId,
+                  psid,
+                  externalMid: msg?.mid,
+                  text,
+                  imageUrls,
+                  payloadJson: item.payload,
+                  runAiImmediately: true,
+                });
+              }
+            }
+          }
+          await prisma.webhookEvent.update({
+            where: { id: savedEvent.id },
+            data: { status: "PROCESSED", processedAt: new Date() },
+          });
+        } catch (err) {
+          logger.error("webhook-serverless", "Background after() processing failed", {
+            webhookEventId: savedEvent.id,
+            error: err instanceof Error ? err.message : String(err),
+          });
+          await prisma.webhookEvent.update({
+            where: { id: savedEvent.id },
+            data: { status: "FAILED", errorMessage: err instanceof Error ? err.message : String(err) },
+          });
+        }
+      });
+    } else {
+      await enqueueJob(
+        targetQueue,
+        item.eventType,
+        {
+          webhookEventId: savedEvent.id,
+          idempotencyKey: item.idempotencyKey,
+          pageId: item.pageId,
+          eventType: item.eventType,
+          payload: item.payload,
+        },
+        { jobId: item.idempotencyKey }
+      );
+    }
 
     queuedCount += 1;
   }
