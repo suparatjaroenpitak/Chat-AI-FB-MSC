@@ -1,7 +1,35 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { getEnv } from "@/lib/env";
 import { resolveProductAffiliateLink } from "@/lib/affiliate/shopee";
 import Link from "next/link";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const product = await prisma.product.findUnique({ where: { slug } }).catch(() => null);
+  if (!product) return { title: "MSC Computer Store" };
+
+  const base = getEnv().APP_URL.replace(/\/$/, "");
+  const ogImage =
+    product.imageUrl && !product.imageUrl.includes("placehold.co")
+      ? product.imageUrl
+      : `${base}/api/og/product/${encodeURIComponent(product.id)}`;
+
+  return {
+    title: `${product.name} | ฿${Number(product.price).toLocaleString("th-TH")} — MSC Computer Store`,
+    description: product.description,
+    openGraph: {
+      title: `${product.name} — ฿${Number(product.price).toLocaleString("th-TH")}`,
+      description: product.description,
+      images: [{ url: ogImage, width: 1200, height: 630, alt: product.name }],
+    },
+  };
+}
 
 export default async function ProductDetailPage({
   params,

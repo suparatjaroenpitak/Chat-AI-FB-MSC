@@ -254,6 +254,44 @@ export async function publishToFacebookPage(params: {
 
     if (!res.ok) {
       const errMsg = data.error?.message ?? `Meta Graph API HTTP ${res.status}`;
+      // If /photos fails (e.g. token permission scope), automatically fallback to /feed with OpenGraph link preview image
+      if (usePhotoEndpoint) {
+        logger.warn("page-poster", "Photo endpoint rejected, falling back to /feed with OG image link", {
+          errMsg,
+        });
+        const feedRes = await fetch(
+          `https://graph.facebook.com/${graphVersion}/${targetPageId}/feed`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              message: params.caption,
+              ...(params.linkUrl ? { link: params.linkUrl } : {}),
+              published: "true",
+              access_token: accessToken,
+            }),
+          }
+        );
+        const feedData = (await feedRes.json()) as {
+          id?: string;
+          post_id?: string;
+          error?: { message?: string };
+        };
+        if (feedRes.ok) {
+          const postId = feedData.post_id || feedData.id || "";
+          const parts = postId.split("_");
+          const permalinkUrl =
+            parts.length === 2
+              ? `https://www.facebook.com/${parts[0]}/posts/${parts[1]}`
+              : `https://www.facebook.com/${postId}`;
+          return {
+            success: true,
+            externalPostId: postId,
+            permalinkUrl,
+            mode: "OFFICIAL_META_API",
+          };
+        }
+      }
       logger.error("page-poster", "Failed to publish page post", { errMsg });
       return { success: false, mode: "OFFICIAL_META_API", error: errMsg };
     }
