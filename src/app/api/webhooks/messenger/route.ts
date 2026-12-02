@@ -100,6 +100,23 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       pageId: firstPageId,
       hasSignature: Boolean(signatureHeader),
     });
+    try {
+      await prisma.webhookEvent.create({
+        data: {
+          idempotencyKey: `invalid_sig_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+          pageId: firstPageId ?? null,
+          eventType: "signature_rejected",
+          payloadJson: { hasSignature: Boolean(signatureHeader), hasAppSecret: Boolean(appSecret) },
+          signatureValid: false,
+          status: "FAILED",
+          errorMessage: appSecret
+            ? "X-Hub-Signature-256 mismatch — check META_APP_SECRET in Vercel"
+            : "META_APP_SECRET is empty in Vercel Environment Variables",
+        },
+      });
+    } catch {
+      // Non-fatal
+    }
     return NextResponse.json({ error: "Invalid webhook signature" }, { status: 401 });
   }
 

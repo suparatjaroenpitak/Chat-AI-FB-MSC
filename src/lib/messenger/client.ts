@@ -281,9 +281,9 @@ export function createMessengerAdapter(page?: {
     }
   }
 
-  if (env.MESSENGER_ENABLED && env.META_PAGE_ID && env.META_PAGE_ACCESS_TOKEN) {
+  if (env.MESSENGER_ENABLED && env.META_PAGE_ACCESS_TOKEN) {
     return new OfficialMetaMessengerClient({
-      pageId: page?.pageId || env.META_PAGE_ID,
+      pageId: page?.pageId || env.META_PAGE_ID || "me",
       accessToken: env.META_PAGE_ACCESS_TOKEN,
       graphVersion: env.META_GRAPH_API_VERSION,
     });
