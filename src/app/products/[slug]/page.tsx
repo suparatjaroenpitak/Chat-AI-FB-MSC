@@ -86,13 +86,13 @@ export default async function ProductDetailPage({
               href={`/api/go/${product.id}?subId=facebookpage`}
               target="_blank"
               rel="noopener noreferrer"
-              className="block w-full rounded-xl bg-orange-500 px-5 py-3.5 text-center text-sm font-bold text-white shadow-lg shadow-orange-500/20 transition hover:bg-orange-400"
+              className="block w-full rounded-xl bg-gradient-to-r from-blue-600 to-pink-600 px-5 py-3.5 text-center text-sm font-bold text-white shadow-lg shadow-blue-600/20 transition hover:opacity-90"
             >
-              🛒 กดซื้อผ่าน Shopee (รับประกันของแท้)
+              🛒 กดซื้อผ่าน Lazada (รับประกันของแท้)
             </a>
           ) : (
             <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
-              สินค้านี้ยังไม่ได้ผุกลิงก์ Shopee Affiliate ของร้าน — แอดมินสามารถใส่ลิงก์ได้ที่หน้า{" "}
+              สินค้านี้ยังไม่ได้ผูกลิงก์ Lazada Affiliate ของร้าน — แอดมินสามารถใส่ลิงก์หรือกดดึงอัตโนมัติได้ที่หน้า{" "}
               <Link href="/admin" className="underline font-semibold">
                 Admin → Product Catalog &amp; Affiliate
               </Link>

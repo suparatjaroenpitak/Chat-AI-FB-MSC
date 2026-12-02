@@ -40,6 +40,8 @@ export async function GET(): Promise<NextResponse> {
         redis: redisHealthy ? "up" : "standby",
         messengerEnabled: env.MESSENGER_ENABLED,
         commentAutomationEnabled: env.COMMENT_AUTOMATION_ENABLED,
+        lazadaAffiliateEnabled: env.LAZADA_AFFILIATE_ENABLED,
+        lazadaMessengerDirectApproved: env.LAZADA_MESSENGER_CHANNEL_APPROVED,
         shopeeAffiliateEnabled: env.SHOPEE_AFFILIATE_ENABLED,
         graphApiVersion: env.META_GRAPH_API_VERSION,
       },

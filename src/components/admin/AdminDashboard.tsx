@@ -354,22 +354,22 @@ export function AdminDashboard() {
     e.preventDefault();
     if (!syncKeyword.trim()) return;
     setSyncLoading(true);
-    setProdSavedMsg("กำลังดึงสินค้า + รูปจริง + ลิงก์ Affiliate จากบัญชี Shopee ของคุณ...");
+    setProdSavedMsg("กำลังดึงสินค้า + รูปจริง + ลิงก์ Affiliate จากบัญชี Lazada ของคุณ...");
     try {
       const res = await fetch("/api/admin/resources", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          type: "shopee-auto-sync",
+          type: "lazada-auto-sync",
           data: { keyword: syncKeyword, category: syncCategory, limit: 6 },
         }),
       });
       const data = (await res.json()) as { synced?: number; error?: string };
       if (res.ok) {
-        setProdSavedMsg(`ดึงสินค้าอัตโนมัติสำเร็จ ${data.synced ?? 0} รายการ (พร้อมรูปจริงและลิงก์บัญชีคุณ)`);
+        setProdSavedMsg(`ดึงสินค้า Lazada อัตโนมัติสำเร็จ ${data.synced ?? 0} รายการ (พร้อมรูปจริงและลิงก์บัญชีคุณ)`);
         void fetchResource("products");
       } else {
-        setProdSavedMsg(`ไม่สำเร็จ: ${data.error ?? "ตรวจสอบ Shopee API Key"}`);
+        setProdSavedMsg(`ไม่สำเร็จ: ${data.error ?? "ตรวจสอบ Lazada API Key บน Vercel"}`);
       }
     } finally {
       setSyncLoading(false);
@@ -853,8 +853,8 @@ export function AdminDashboard() {
               className="flex flex-wrap items-end gap-3 rounded-xl border border-orange-500/30 bg-slate-900 p-4"
             >
               <div className="flex-1 min-w-[200px]">
-                <label className="mb-1 block text-[11px] font-semibold text-orange-300">
-                  ดึงสินค้า + รูปจริง + ลิงก์ Affiliate จากบัญชี Shopee อัตโนมัติ (Official API)
+                <label className="mb-1 block text-[11px] font-semibold text-pink-300">
+                  ดึงสินค้า + รูปจริง + ลิงก์ Affiliate จากบัญชี Lazada อัตโนมัติ (Official Open API)
                 </label>
                 <input
                   value={syncKeyword}
@@ -882,9 +882,9 @@ export function AdminDashboard() {
               <button
                 type="submit"
                 disabled={syncLoading}
-                className="rounded-lg bg-orange-500 px-4 py-2 text-xs font-bold text-white hover:bg-orange-400 disabled:opacity-50"
+                className="rounded-lg bg-gradient-to-r from-blue-600 to-pink-600 px-4 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
               >
-                {syncLoading ? "กำลัง Sync..." : "🔄 ดึงจากบัญชี Shopee อัตโนมัติ"}
+                {syncLoading ? "กำลัง Sync..." : "🔄 ดึงจากบัญชี Lazada อัตโนมัติ"}
               </button>
             </form>
             {prodSavedMsg && <div className="text-xs text-emerald-400">{prodSavedMsg}</div>}
@@ -914,11 +914,11 @@ export function AdminDashboard() {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-[11px] text-slate-400">Shopee Affiliate URL จริง (https://s.shopee.co.th/...)</label>
+                    <label className="mb-1 block text-[11px] text-slate-400">Lazada Affiliate URL จริง (https://s.lazada.co.th/...)</label>
                     <input
                       value={editingProd.affiliateUrl}
                       onChange={(e) => setEditingProd({ ...editingProd, affiliateUrl: e.target.value })}
-                      placeholder="https://s.shopee.co.th/..."
+                      placeholder="https://s.lazada.co.th/..."
                       className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
                     />
                   </div>
@@ -980,7 +980,7 @@ export function AdminDashboard() {
                           }
                           className="rounded bg-sky-600/20 px-2.5 py-1 text-xs font-semibold text-sky-300 hover:bg-sky-600/30"
                         >
-                          ใส่รูป / ลิงก์ Shopee
+                          ใส่รูป / ลิงก์ Lazada
                         </button>
                       </td>
                     </tr>

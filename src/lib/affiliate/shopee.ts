@@ -3,6 +3,7 @@ import { ProductCategory } from "@prisma/client";
 import { getEnv } from "../env";
 import { prisma } from "../prisma";
 import { logger } from "../logger";
+import { generateLazadaTrackingLink } from "./lazada";
 
 export type AllowedSubId = "messenger" | "facebookpage" | "laptop" | "gpu" | "pcbuilder" | "general";
 
@@ -121,11 +122,14 @@ export async function resolveProductAffiliateLink(
   const env = getEnv();
 
   const disclosureText =
-    "หมายเหตุ: ราคาอาจมีการเปลี่ยนแปลงตามช่วงเวลา และ MSC Computer Store อาจได้รับค่าคอมมิชชันจากการแนะนำสินค้า (Affiliate)";
+    "หมายเหตุ: ราคาอาจมีการเปลี่ยนแปลงตามช่วงเวลา และ MSC Computer Store อาจได้รับค่าคอมมิชชันจากการแนะนำสินค้า (Lazada Affiliate)";
 
-  // Policy compliance: If sending on Messenger and Messenger channel is not approved by Shopee Affiliate,
-  // route customers to the registered MSC Computer Store product page instead.
-  if (channel === "messenger" && !env.SHOPEE_MESSENGER_CHANNEL_APPROVED) {
+  const messengerDirectApproved =
+    env.LAZADA_MESSENGER_CHANNEL_APPROVED || env.SHOPEE_MESSENGER_CHANNEL_APPROVED;
+
+  // Policy compliance: If sending on Messenger and Messenger channel is not explicitly approved,
+  // route customers to the registered MSC Computer Store product page (which has the Lazada buy button).
+  if (channel === "messenger" && !messengerDirectApproved) {
     return {
       productId: product.id,
       productName: product.name,
@@ -134,14 +138,20 @@ export async function resolveProductAffiliateLink(
       isDirectShopeeAffiliate: false,
       subId,
       disclosureText,
-      note: "ส่งลิงก์หน้าสินค้าบนเว็บไซต์ MSC Computer Store (รอการอนุมัติช่องทาง Messenger Direct Affiliate)",
+      note: "ส่งลิงก์หน้าสินค้าบนเว็บไซต์ MSC Computer Store พร้อมปุ่มซื้อผ่าน Lazada Affiliate",
     };
   }
 
-  // If product has existing verified affiliateUrl or Shopee item/shop IDs, generate via official API
+  // 1. Existing verified Lazada/Affiliate URL saved on the product
   let directUrl = product.affiliateUrl ?? null;
 
-  if (!directUrl && product.shopeeItemId && product.shopeeShopId) {
+  // 2. Generate live via Official Lazada Affiliate API when enabled
+  if (!directUrl && env.LAZADA_AFFILIATE_ENABLED && product.shopeeItemId) {
+    directUrl = await generateLazadaTrackingLink(product.shopeeItemId, subId);
+  }
+
+  // 3. Optional fallback to Shopee API if explicitly enabled
+  if (!directUrl && env.SHOPEE_AFFILIATE_ENABLED && product.shopeeItemId && product.shopeeShopId) {
     const originUrl = `https://shopee.co.th/product/${product.shopeeShopId}/${product.shopeeItemId}`;
     directUrl = await callOfficialShopeeShortLinkApi(originUrl, [subId, "mscstore"]);
   }
@@ -166,7 +176,7 @@ export async function resolveProductAffiliateLink(
     isDirectShopeeAffiliate: false,
     subId,
     disclosureText,
-    note: "ยังไม่ได้เปิดใช้งาน Shopee Affiliate API หรือไม่พบลิงก์ Affiliate ของสินค้านี้ จึงส่งลิงก์เว็บไซต์ร้านแทน",
+    note: "ยังไม่ได้เปิดใช้งาน Lazada Affiliate API หรือไม่พบลิงก์ Affiliate ของสินค้านี้ จึงส่งลิงก์เว็บไซต์ร้านแทน",
   };
 }
 

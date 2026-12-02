@@ -5,6 +5,7 @@ import { encryptSecret } from "@/lib/crypto";
 import { indexKnowledgeDocument } from "@/lib/ai/rag";
 import { deleteCustomerDataPdpa, recordAuditLog } from "@/lib/security/audit";
 import { syncProductsFromShopeeAffiliate } from "@/lib/affiliate/shopee";
+import { syncProductsFromLazadaAffiliate } from "@/lib/affiliate/lazada";
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const { searchParams } = new URL(req.url);
@@ -265,6 +266,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         });
 
         return NextResponse.json({ item: updated });
+      }
+      case "lazada-auto-sync": {
+        const keyword = String(body.data.keyword ?? "โน้ตบุ๊ก");
+        const category = (body.data.category as ProductCategory | undefined) ?? ProductCategory.LAPTOP;
+        const limit = Number(body.data.limit ?? 6);
+        const result = await syncProductsFromLazadaAffiliate({ keyword, category, limit });
+        return NextResponse.json(result, { status: result.error ? 400 : 200 });
       }
       case "shopee-auto-sync": {
         const keyword = String(body.data.keyword ?? "โน้ตบุ๊ก");

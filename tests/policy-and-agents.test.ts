@@ -4,6 +4,7 @@ import { evaluateMessagingPolicy, isOptOutMessage } from "@/lib/policy/messaging
 import { routeConversation } from "@/lib/ai/agents/router";
 import { checkPcCompatibility } from "@/lib/pc-builder/compatibility";
 import { sanitizeAffiliateSubId, buildWebsiteProductUrl } from "@/lib/affiliate/shopee";
+import { signLazadaRequest, sanitizeLazadaSubId } from "@/lib/affiliate/lazada";
 import { chunkDocumentText, computeLocalEmbedding, cosineSimilarity } from "@/lib/ai/rag";
 import { matchPattern } from "@/lib/workflow/engine";
 import { MockMessengerAdapter } from "@/lib/messenger/client";
@@ -166,9 +167,19 @@ describe("Multi-Agent Router, PC Builder, Affiliate & RAG", () => {
     expect(badReport.errors.length).toBeGreaterThanOrEqual(4);
   });
 
-  it("sanitizes affiliate Sub IDs and never embeds PSID or PII in URLs", () => {
+  it("sanitizes affiliate Sub IDs and signs Lazada Open Platform requests with HMAC-SHA256", () => {
     expect(sanitizeAffiliateSubId("laptop")).toBe("laptop");
     expect(sanitizeAffiliateSubId("psid_9988776655")).toBe("messenger");
+    expect(sanitizeLazadaSubId("pcbuilder")).toBe("pcbuilder");
+    expect(sanitizeLazadaSubId("psid_12345")).toBe("messenger");
+
+    const sig = signLazadaRequest(
+      "/marketing/product/feed",
+      { app_key: "123456", timestamp: "1700000000000", sign_method: "sha256" },
+      "test_lazada_secret"
+    );
+    expect(sig).toMatch(/^[A-F0-9]{64}$/);
+
     const url = buildWebsiteProductUrl("asus-vivobook-15", "laptop");
     expect(url).toContain("/products/asus-vivobook-15");
     expect(url).not.toContain("psid");

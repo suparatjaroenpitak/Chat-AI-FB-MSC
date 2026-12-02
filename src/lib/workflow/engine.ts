@@ -209,7 +209,7 @@ export async function executeWorkflow(params: {
             imageUrl: product.imageUrl,
             defaultActionUrl: aff?.websiteUrl,
             buttons: [
-              { type: "web_url", title: "ซื้อผ่าน Shopee", url: aff?.url ?? "" },
+              { type: "web_url", title: "ซื้อผ่าน Lazada", url: aff?.url ?? "" },
               { type: "web_url", title: "ดูรายละเอียด", url: aff?.websiteUrl ?? "" },
             ],
           });

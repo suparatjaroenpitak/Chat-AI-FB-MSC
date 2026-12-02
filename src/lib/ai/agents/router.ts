@@ -194,7 +194,7 @@ function buildProductCard(p: {
     imageUrl: p.imageUrl,
     defaultActionUrl: p.websiteUrl,
     buttons: [
-      { type: "web_url", title: "ซื้อผ่าน Shopee", url: p.purchaseUrl },
+      { type: "web_url", title: "ซื้อผ่าน Lazada", url: p.purchaseUrl },
       { type: "web_url", title: "ดูรายละเอียด", url: p.websiteUrl },
       { type: "postback", title: "เปรียบเทียบ", payload: `COMPARE:${p.id}` },
     ],

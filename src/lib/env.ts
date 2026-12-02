@@ -39,7 +39,21 @@ const envSchema = z.object({
   OLLAMA_BASE_URL: z.string().default("http://localhost:11434"),
   OLLAMA_MODEL: z.string().default("llama3.1:8b"),
 
-  // Shopee Affiliate
+  // Lazada Affiliate Open Platform API (Primary)
+  LAZADA_APP_KEY: z.string().optional().default(""),
+  LAZADA_APP_SECRET: z.string().optional().default(""),
+  LAZADA_USER_TOKEN: z.string().optional().default(""),
+  LAZADA_API_URL: z.string().default("https://api.lazada.co.th/rest"),
+  LAZADA_AFFILIATE_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
+  LAZADA_MESSENGER_CHANNEL_APPROVED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
+
+  // Legacy Shopee Affiliate (Optional)
   SHOPEE_AFFILIATE_APP_ID: z.string().optional().default(""),
   SHOPEE_AFFILIATE_SECRET: z.string().optional().default(""),
   SHOPEE_AFFILIATE_API_URL: z
