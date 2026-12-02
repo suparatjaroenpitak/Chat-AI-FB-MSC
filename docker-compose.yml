@@ -1,0 +1,116 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: msc_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-msc_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-msc_secure_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-msc_store}
+    volumes:
+      - msc_pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-msc_user} -d ${POSTGRES_DB:-msc_store}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: msc_redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - msc_redisdata:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: msc_app
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-msc_user}:${POSTGRES_PASSWORD:-msc_secure_pass}@postgres:5432/${POSTGRES_DB:-msc_store}?schema=public
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+
+  messenger-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: msc_messenger_worker
+    restart: unless-stopped
+    command: ["npx", "tsx", "src/workers/messenger-worker.ts"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-msc_user}:${POSTGRES_PASSWORD:-msc_secure_pass}@postgres:5432/${POSTGRES_DB:-msc_store}?schema=public
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  ai-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: msc_ai_worker
+    restart: unless-stopped
+    command: ["npx", "tsx", "src/workers/ai-worker.ts"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-msc_user}:${POSTGRES_PASSWORD:-msc_secure_pass}@postgres:5432/${POSTGRES_DB:-msc_store}?schema=public
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: msc_ollama
+    profiles: ["local-ai"]
+    restart: unless-stopped
+    volumes:
+      - msc_ollama:/root/.ollama
+    ports:
+      - "11434:11434"
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: msc_nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./docker/nginx/certs:/etc/nginx/certs:ro
+    depends_on:
+      - app
+
+volumes:
+  msc_pgdata:
+  msc_redisdata:
+  msc_ollama:
