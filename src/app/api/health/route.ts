@@ -1,18 +1,21 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { prisma, resolveDatabaseUrl } from "@/lib/prisma";
 import { redis } from "@/lib/redis";
 import { getEnv } from "@/lib/env";
 
 export async function GET(): Promise<NextResponse> {
   const env = getEnv();
   let dbHealthy = false;
+  let dbError: string | undefined;
   let redisHealthy = false;
+  const dbUrlConfigured = Boolean(resolveDatabaseUrl());
 
   try {
     await prisma.$queryRaw`SELECT 1`;
     dbHealthy = true;
-  } catch {
+  } catch (err) {
     dbHealthy = false;
+    dbError = err instanceof Error ? err.message.split("\n")[0] : "Database connection failed";
   }
 
   try {
@@ -32,6 +35,8 @@ export async function GET(): Promise<NextResponse> {
       timestamp: new Date().toISOString(),
       checks: {
         database: dbHealthy ? "up" : "down",
+        dbUrlConfigured,
+        ...(dbError ? { dbError } : {}),
         redis: redisHealthy ? "up" : "standby",
         messengerEnabled: env.MESSENGER_ENABLED,
         commentAutomationEnabled: env.COMMENT_AUTOMATION_ENABLED,
