@@ -51,10 +51,39 @@ async function main() {
     },
   });
 
-  // 3. AI Providers (Ollama Local primary, Groq fallback)
-  const ollamaProvider = await prisma.aIProvider.upsert({
+  // 3. AI Providers (Groq openai/gpt-oss-120b primary, Ollama Local fallback)
+  const groqProvider = await prisma.aIProvider.upsert({
+    where: { name: "Groq Cloud" },
+    update: {
+      model: "openai/gpt-oss-120b",
+      isPrimary: true,
+      isFallback: false,
+      isActive: true,
+    },
+    create: {
+      name: "Groq Cloud",
+      type: AIProviderType.GROQ,
+      model: "openai/gpt-oss-120b",
+      baseUrl: "https://api.groq.com/openai/v1",
+      supportsTools: true,
+      supportsVision: false,
+      temperature: 0.4,
+      maxTokens: 1024,
+      timeoutMs: 25000,
+      inputCostPer1M: 0.15,
+      outputCostPer1M: 0.6,
+      isPrimary: true,
+      isFallback: false,
+      isActive: true,
+    },
+  });
+
+  await prisma.aIProvider.upsert({
     where: { name: "Ollama Local" },
-    update: {},
+    update: {
+      isPrimary: false,
+      isFallback: true,
+    },
     create: {
       name: "Ollama Local",
       type: AIProviderType.OLLAMA,
@@ -65,27 +94,6 @@ async function main() {
       temperature: 0.4,
       maxTokens: 1024,
       timeoutMs: 30000,
-      isPrimary: true,
-      isFallback: false,
-      isActive: true,
-    },
-  });
-
-  await prisma.aIProvider.upsert({
-    where: { name: "Groq Cloud" },
-    update: {},
-    create: {
-      name: "Groq Cloud",
-      type: AIProviderType.GROQ,
-      model: "llama-3.3-70b-versatile",
-      baseUrl: "https://api.groq.com/openai/v1",
-      supportsTools: true,
-      supportsVision: false,
-      temperature: 0.4,
-      maxTokens: 1024,
-      timeoutMs: 20000,
-      inputCostPer1M: 0.59,
-      outputCostPer1M: 0.79,
       isPrimary: false,
       isFallback: true,
       isActive: true,
@@ -137,7 +145,7 @@ async function main() {
         description: cfg.description,
         systemPrompt: cfg.systemPrompt,
         allowedTools: cfg.allowedTools,
-        providerId: ollamaProvider.id,
+        providerId: groqProvider.id,
         temperature: 0.4,
         maxTokens: 1024,
         isEnabled: true,

@@ -72,17 +72,17 @@ export function getEnvProviderConfig(): AIProviderConfig {
       return {
         name: "Groq (Env)",
         type: AIProviderType.GROQ,
-        model: env.AI_MODEL || "llama-3.3-70b-versatile",
+        model: env.AI_MODEL || "openai/gpt-oss-120b",
         baseUrl: env.AI_BASE_URL || "https://api.groq.com/openai/v1",
         apiKey: env.AI_API_KEY || env.GROQ_API_KEY,
         supportsTools: true,
         supportsVision: false,
         temperature: 0.4,
         maxTokens: 1024,
-        timeoutMs: 20000,
+        timeoutMs: 25000,
         maxRetries: 2,
-        inputCostPer1M: 0.59,
-        outputCostPer1M: 0.79,
+        inputCostPer1M: 0.15,
+        outputCostPer1M: 0.6,
       };
     case "openai":
       return {
