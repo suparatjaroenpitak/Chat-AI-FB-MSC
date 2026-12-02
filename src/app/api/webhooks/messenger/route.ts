@@ -104,9 +104,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       await prisma.webhookEvent.create({
         data: {
           idempotencyKey: `invalid_sig_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-          pageId: firstPageId ?? null,
+          pageId: null,
           eventType: "signature_rejected",
-          payloadJson: { hasSignature: Boolean(signatureHeader), hasAppSecret: Boolean(appSecret) },
+          payloadJson: {
+            pageId: firstPageId ?? null,
+            hasSignature: Boolean(signatureHeader),
+            hasAppSecret: Boolean(appSecret),
+          },
           signatureValid: false,
           status: "FAILED",
           errorMessage: appSecret
@@ -128,6 +132,22 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   let queuedCount = 0;
   let duplicateCount = 0;
   let ignoredEchoCount = 0;
+
+  // Ensure every FacebookPage referenced in this webhook exists before inserting WebhookEvent (FK constraint)
+  const uniquePageIds = Array.from(new Set(items.map((i) => i.pageId).filter(Boolean)));
+  for (const pid of uniquePageIds) {
+    await prisma.facebookPage.upsert({
+      where: { pageId: pid },
+      update: {},
+      create: {
+        pageId: pid,
+        name: `Facebook Page ${pid}`,
+        encryptedAccessToken: "",
+        messengerEnabled: env.MESSENGER_ENABLED,
+        graphApiVersion: env.META_GRAPH_API_VERSION,
+      },
+    });
+  }
 
   for (const item of items) {
     // Check idempotency in DB
