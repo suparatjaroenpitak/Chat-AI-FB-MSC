@@ -264,6 +264,24 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
         return NextResponse.json({ item: updated });
       }
+      case "product-update": {
+        const productId = String(body.data.productId ?? "");
+        const updated = await prisma.product.update({
+          where: { id: productId },
+          data: {
+            ...(typeof body.data.imageUrl === "string" && body.data.imageUrl.trim()
+              ? { imageUrl: body.data.imageUrl.trim() }
+              : {}),
+            ...(typeof body.data.affiliateUrl === "string"
+              ? { affiliateUrl: body.data.affiliateUrl.trim() || null }
+              : {}),
+            ...(body.data.price !== undefined && Number(body.data.price) > 0
+              ? { price: Number(body.data.price), priceUpdatedAt: new Date() }
+              : {}),
+          },
+        });
+        return NextResponse.json({ item: updated });
+      }
       case "pdpa-delete-customer": {
         const customerId = String(body.data.customerId ?? "");
         const res = await deleteCustomerDataPdpa(customerId);

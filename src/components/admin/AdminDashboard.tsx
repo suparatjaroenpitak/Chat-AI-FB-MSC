@@ -36,6 +36,7 @@ type TabKey =
   | "human-conversations"
   | "simulator"
   | "customers"
+  | "products"
   | "recommendations"
   | "affiliate-analytics"
   | "agents"
@@ -60,6 +61,7 @@ const NAV_ITEMS: Array<{ key: TabKey; label: string; icon: React.ComponentType<{
   { key: "ai-conversations", label: "AI Conversations", icon: Bot },
   { key: "human-conversations", label: "Human Conversations", icon: Users },
   { key: "customers", label: "Customer Management", icon: Users },
+  { key: "products", label: "Product Catalog & Affiliate", icon: ShoppingBag },
   { key: "recommendations", label: "Product Recommendations", icon: ShoppingBag },
   { key: "affiliate-analytics", label: "Affiliate Analytics", icon: BarChart3 },
   { key: "agents", label: "AI Agent Management", icon: Cpu },
@@ -102,6 +104,16 @@ export function AdminDashboard() {
   const [kbTitle, setKbTitle] = useState("");
   const [kbContent, setKbContent] = useState("");
 
+  // Product editor state
+  const [editingProd, setEditingProd] = useState<{
+    id: string;
+    name: string;
+    price: string;
+    imageUrl: string;
+    affiliateUrl: string;
+  } | null>(null);
+  const [prodSavedMsg, setProdSavedMsg] = useState("");
+
   const fetchOverview = useCallback(async () => {
     const res = await fetch("/api/admin/overview");
     if (res.ok) setOverview(await res.json());
@@ -133,6 +145,7 @@ export function AdminDashboard() {
       "webhook-logs": "webhook-logs",
       "error-logs": "error-logs",
       customers: "customers",
+      products: "products",
       recommendations: "recommendations",
       security: "audit-logs",
       "usage-stats": "usage-logs",
@@ -209,6 +222,32 @@ export function AdminDashboard() {
     setKbTitle("");
     setKbContent("");
     void fetchResource("knowledge");
+  }
+
+  async function saveProductEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingProd) return;
+    setProdSavedMsg("กำลังบันทึก...");
+    const res = await fetch("/api/admin/resources", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        type: "product-update",
+        data: {
+          productId: editingProd.id,
+          price: Number(editingProd.price),
+          imageUrl: editingProd.imageUrl,
+          affiliateUrl: editingProd.affiliateUrl,
+        },
+      }),
+    });
+    if (res.ok) {
+      setProdSavedMsg("บันทึกสำเร็จ!");
+      setEditingProd(null);
+      void fetchResource("products");
+    } else {
+      setProdSavedMsg("บันทึกไม่สำเร็จ");
+    }
   }
 
   const m = overview?.metrics ?? {};
@@ -492,6 +531,113 @@ export function AdminDashboard() {
                   <div className="mt-1 text-slate-400 line-clamp-2">{String(doc.content ?? "")}</div>
                 </div>
               ))}
+            </div>
+          </div>
+        )}
+
+        {/* PRODUCT CATALOG & AFFILIATE LINK MANAGER */}
+        {activeTab === "products" && (
+          <div className="space-y-4">
+            {prodSavedMsg && <div className="text-xs text-emerald-400">{prodSavedMsg}</div>}
+            {editingProd && (
+              <form
+                onSubmit={saveProductEdit}
+                className="rounded-xl border border-sky-500/40 bg-slate-900 p-4 space-y-3"
+              >
+                <div className="text-sm font-bold text-white">แก้ไขสินค้า: {editingProd.name}</div>
+                <div className="grid gap-3 md:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-[11px] text-slate-400">ราคา (บาท)</label>
+                    <input
+                      type="number"
+                      value={editingProd.price}
+                      onChange={(e) => setEditingProd({ ...editingProd, price: e.target.value })}
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-slate-400">URL รูปภาพสินค้าจริง (https://...)</label>
+                    <input
+                      value={editingProd.imageUrl}
+                      onChange={(e) => setEditingProd({ ...editingProd, imageUrl: e.target.value })}
+                      placeholder="https://..."
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-slate-400">Shopee Affiliate URL จริง (https://s.shopee.co.th/...)</label>
+                    <input
+                      value={editingProd.affiliateUrl}
+                      onChange={(e) => setEditingProd({ ...editingProd, affiliateUrl: e.target.value })}
+                      placeholder="https://s.shopee.co.th/..."
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    className="rounded-lg bg-sky-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-sky-500"
+                  >
+                    บันทึก
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingProd(null)}
+                    className="rounded-lg bg-slate-800 px-4 py-1.5 text-xs text-slate-300"
+                  >
+                    ยกเลิก
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-800 text-slate-400">
+                  <tr>
+                    <th className="px-3 py-2">สินค้า</th>
+                    <th className="px-3 py-2">หมวด</th>
+                    <th className="px-3 py-2">ราคา</th>
+                    <th className="px-3 py-2">Affiliate Link</th>
+                    <th className="px-3 py-2">จัดการ</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/70">
+                  {resourceItems.map((p) => (
+                    <tr key={String(p.id)} className="hover:bg-slate-800/40">
+                      <td className="px-3 py-2.5 font-medium text-white">{String(p.name)}</td>
+                      <td className="px-3 py-2.5 text-slate-400">{String(p.category)}</td>
+                      <td className="px-3 py-2.5 text-emerald-400">
+                        ฿{Number(p.price).toLocaleString("th-TH")}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        {p.affiliateUrl ? (
+                          <span className="text-orange-400">ตั้งค่าแล้ว</span>
+                        ) : (
+                          <span className="text-slate-500">ยังไม่ใส่ลิงก์</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <button
+                          onClick={() =>
+                            setEditingProd({
+                              id: String(p.id),
+                              name: String(p.name),
+                              price: String(p.price),
+                              imageUrl: String(p.imageUrl ?? ""),
+                              affiliateUrl: String(p.affiliateUrl ?? ""),
+                            })
+                          }
+                          className="rounded bg-sky-600/20 px-2.5 py-1 text-xs font-semibold text-sky-300 hover:bg-sky-600/30"
+                        >
+                          ใส่รูป / ลิงก์ Shopee
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         )}
