@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getEnv } from "@/lib/env";
-import { generateProductPostCaption, publishToFacebookPage } from "@/lib/messenger/page-poster";
+import {
+  autoPickAndPublishRandomPost,
+  generateProductPostCaption,
+  publishToFacebookPage,
+} from "@/lib/messenger/page-poster";
 
 export async function GET(): Promise<NextResponse> {
   try {
@@ -20,7 +24,7 @@ export async function GET(): Promise<NextResponse> {
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const body = (await req.json()) as {
-    action: "GENERATE_CAPTION" | "PUBLISH_NOW" | "SCHEDULE";
+    action: "GENERATE_CAPTION" | "PUBLISH_NOW" | "SCHEDULE" | "AUTO_RANDOM_PUBLISH";
     productId?: string;
     pageId?: string;
     caption?: string;
@@ -30,6 +34,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   };
 
   try {
+    if (body.action === "AUTO_RANDOM_PUBLISH") {
+      const res = await autoPickAndPublishRandomPost(body.pageId);
+      return NextResponse.json(res, { status: res.status === "PUBLISHED" ? 200 : 400 });
+    }
+
     if (body.action === "GENERATE_CAPTION" && body.productId) {
       const generated = await generateProductPostCaption(body.productId);
       return NextResponse.json(generated);

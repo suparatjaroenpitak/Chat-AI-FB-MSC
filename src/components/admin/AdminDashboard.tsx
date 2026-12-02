@@ -284,6 +284,35 @@ export function AdminDashboard() {
     }
   }
 
+  async function triggerAutoRandomPost() {
+    setPostLoading(true);
+    setPostStatusMsg("AI กำลังสุ่มสินค้า + สุ่มสไตล์คอนเทนต์ + สร้างรูปภาพ และโพสต์ลงเพจอัตโนมัติ...");
+    try {
+      const res = await fetch("/api/admin/posts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "AUTO_RANDOM_PUBLISH" }),
+      });
+      const data = (await res.json()) as {
+        productName?: string;
+        angle?: string;
+        error?: string;
+      };
+      if (res.ok) {
+        setPostStatusMsg(`โพสต์อัตโนมัติสำเร็จ! สินค้า: ${data.productName ?? ""} (${data.angle ?? ""})`);
+        const listRes = await fetch("/api/admin/posts");
+        if (listRes.ok) {
+          const d = (await listRes.json()) as { posts?: Array<Record<string, unknown>> };
+          setPagePosts(d.posts ?? []);
+        }
+      } else {
+        setPostStatusMsg(`ไม่สำเร็จ: ${data.error ?? "ตรวจสอบสิทธิ์ pages_manage_posts"}`);
+      }
+    } finally {
+      setPostLoading(false);
+    }
+  }
+
   async function submitPagePost(action: "PUBLISH_NOW" | "SCHEDULE") {
     if (!postCaption.trim()) return;
     setPostLoading(true);
@@ -663,6 +692,25 @@ export function AdminDashboard() {
           <div className="space-y-4">
             <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-200">
               <strong>หมายเหตุด้านนโยบาย Meta:</strong> โพสต์ลง <strong>Facebook Page อัตโนมัติ</strong> ทำงานผ่าน Official Graph API (ต้องมีสิทธิ์ <code>pages_manage_posts</code>) + Vercel Cron ทุกวันเวลา 10:00 น. — ส่วน <strong>การแชร์ลงกลุ่ม Facebook</strong> ทาง Meta ยกเลิก Groups API ตั้งแต่ เม.ย. 2024 แล้ว จึงใช้ปุ่ม <strong>“แชร์ลงกลุ่ม”</strong> แบบ Official Share Dialog ด้านล่างเพื่อให้ปลอดภัย 100% ไม่เสี่ยงเพจโดนแบนครับ
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4">
+              <div className="text-xs text-emerald-200">
+                <div className="font-bold text-emerald-300">
+                  🤖 โหมดสุ่มโพสต์อัตโนมัติ (Autonomous AI Auto-Post)
+                </div>
+                <div>
+                  AI สุ่มสินค้าไม่ซ้ำ + สุ่มสไตล์คอนเทนต์ 5 แบบ + ใช้รูปจริงหรือสร้างภาพโปสเตอร์สินค้าอัตโนมัติ แล้วโพสต์ลงเพจทุกวัน 10:00 น. (เมื่อตั้ง <code>AUTO_PAGE_POST_ENABLED=true</code>)
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={postLoading}
+                onClick={() => void triggerAutoRandomPost()}
+                className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
+              >
+                🎲 ทดสอบให้ AI สุ่มโพสต์ทันที
+              </button>
             </div>
 
             <div className="grid gap-4 lg:grid-cols-2">

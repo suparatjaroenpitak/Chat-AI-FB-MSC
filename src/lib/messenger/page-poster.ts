@@ -13,21 +13,62 @@ export interface PagePublishResult {
   error?: string;
 }
 
+const CONTENT_ANGLES = [
+  {
+    key: "PRODUCT_SPOTLIGHT",
+    instruction: "เขียนโพสต์รีวิวเจาะลึกสินค้าเด่นประจำวัน บอกจุดเด่น 3 ข้อ เหมาะกับใคร และข้อจำกัดอย่างตรงไปตรงมา",
+  },
+  {
+    key: "BUDGET_GUIDE",
+    instruction: "เขียนโพสต์แนะนำความคุ้มค่าเทียบกับราคา บอกว่าทำไมรุ่นนี้ถึงน่าสนใจในงบนี้",
+  },
+  {
+    key: "TECH_TIP",
+    instruction: "ขึ้นต้นด้วยทิปส์ความรู้ไอทีสั้นๆ 2-3 บรรทัดที่เกี่ยวกับหมวดสินค้านี้ แล้วค่อยเชื่อมเข้าสู่การแนะนำสินค้าอย่างเป็นธรรมชาติ",
+  },
+  {
+    key: "USE_CASE_BUILD",
+    instruction: "เขียนโพสต์เน้นการใช้งานจริง เช่น เล่นเกม ทำงานเอกสาร แต่งภาพ ตัดต่อ หรือเรียนออนไลน์ ว่าสินค้านี้ตอบโจทย์ยังไง",
+  },
+  {
+    key: "QUICK_QNA",
+    instruction: "ขึ้นต้นด้วยคำถามที่ลูกค้ามักถามบ่อยเกี่ยวกับการเลือกซื้อสินค้ากลุ่มนี้ แล้วตอบสั้นๆ พร้อมแนะนำรุ่นนี้เป็นตัวเลือก",
+  },
+] as const;
+
+export function resolvePostImageUrl(productId: string, rawImageUrl?: string | null): string {
+  const base = getEnv().APP_URL.replace(/\/$/, "");
+  if (rawImageUrl && !rawImageUrl.includes("placehold.co") && rawImageUrl.startsWith("http")) {
+    return rawImageUrl;
+  }
+  // Automatically generate a crisp 1200x630 social card image when product has no real photo yet
+  return `${base}/api/og/product/${encodeURIComponent(productId)}`;
+}
+
 /**
  * Generates an engaging Thai Facebook Page product post caption using the active AI model
- * (openai/gpt-oss-120b on Groq) with grounded product data and affiliate disclosure.
+ * (openai/gpt-oss-120b on Groq) with randomized content angles, grounded product data, and affiliate disclosure.
  */
-export async function generateProductPostCaption(productId: string): Promise<{
+export async function generateProductPostCaption(
+  productId: string,
+  angleOverride?: string
+): Promise<{
   caption: string;
   imageUrl: string;
   linkUrl: string;
+  angle: string;
 }> {
   const product = await prisma.product.findUnique({ where: { id: productId } });
   if (!product) throw new Error("Product not found");
 
   const aff = await resolveProductAffiliateLink(product.id, "facebookpage", "website");
   const linkUrl = aff?.websiteUrl ?? `${getEnv().APP_URL}/products/${product.slug}`;
+  const imageUrl = resolvePostImageUrl(product.id, product.imageUrl);
   const priceStr = Number(product.price).toLocaleString("th-TH");
+
+  const pickedAngle =
+    CONTENT_ANGLES.find((a) => a.key === angleOverride) ??
+    CONTENT_ANGLES[Math.floor(Math.random() * CONTENT_ANGLES.length)]!;
 
   const fallbackCaption = [
     `🔥 แนะนำสินค้า IT คุ้มค่าวันนี้: ${product.name}`,
@@ -47,15 +88,15 @@ export async function generateProductPostCaption(productId: string): Promise<{
       {
         role: "system",
         content:
-          "คุณคือนักเขียนคอนเทนต์ Facebook Page ของ MSC Computer Store เขียนโพสต์ภาษาไทยสั้น กระชับ น่าอ่าน มีอีโมจิพอเหมาะ ห้ามแต่งสเปกหรือราคาเกินจากข้อมูลที่ให้ และต้องใส่ลิงก์สินค้าพร้อมข้อความเปิดเผย Affiliate เสมอ",
+          "คุณคือนักเขียนคอนเทนต์ Facebook Page ของ MSC Computer Store เขียนโพสต์ภาษาไทยน่าอ่าน เป็นธรรมชาติ มีอีโมจิพอเหมาะ ห้ามแต่งสเปกหรือราคาเกินจากข้อมูลที่ให้ และต้องใส่ลิงก์สินค้าพร้อมข้อความเปิดเผย Affiliate เสมอ",
       },
       {
         role: "user",
-        content: `เขียนแคปชันโพสต์ Facebook Page สำหรับสินค้านี้:\nชื่อ: ${product.name}\nแบรนด์: ${product.brand}\nราคา: ฿${priceStr}\nรายละเอียด: ${product.description}\nลิงก์สินค้า: ${linkUrl}`,
+        content: `สไตล์คอนเทนต์วันนี้: ${pickedAngle.instruction}\n\nข้อมูลสินค้าจริง:\nชื่อ: ${product.name}\nแบรนด์: ${product.brand}\nหมวด: ${product.category}\nราคา: ฿${priceStr}\nรายละเอียด: ${product.description}\nลิงก์สินค้า: ${linkUrl}`,
       },
     ],
-    temperature: 0.6,
-    maxTokens: 450,
+    temperature: 0.7,
+    maxTokens: 500,
   });
 
   const caption =
@@ -63,8 +104,78 @@ export async function generateProductPostCaption(productId: string): Promise<{
 
   return {
     caption,
-    imageUrl: product.imageUrl,
+    imageUrl,
     linkUrl,
+    angle: pickedAngle.key,
+  };
+}
+
+/**
+ * Picks a random active product that was NOT recently posted, generates AI caption + image,
+ * and publishes directly to the Facebook Page.
+ */
+export async function autoPickAndPublishRandomPost(pageIdOverride?: string): Promise<{
+  id: string;
+  status: string;
+  productName: string;
+  angle: string;
+  permalinkUrl?: string;
+  error?: string;
+}> {
+  const env = getEnv();
+  const pageId = pageIdOverride || env.META_PAGE_ID || "SIMULATOR_PAGE_001";
+
+  const [recentPosts, allProducts] = await Promise.all([
+    prisma.pagePost.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 10,
+      select: { productId: true },
+    }),
+    prisma.product.findMany({
+      where: { isActive: true },
+      select: { id: true, name: true },
+    }),
+  ]);
+
+  if (allProducts.length === 0) {
+    throw new Error("ไม่มีสินค้าในฐานข้อมูลสำหรับสุ่มโพสต์");
+  }
+
+  const recentIds = new Set(recentPosts.map((r) => r.productId).filter(Boolean));
+  const freshPool = allProducts.filter((p) => !recentIds.has(p.id));
+  const pool = freshPool.length > 0 ? freshPool : allProducts;
+  const chosen = pool[Math.floor(Math.random() * pool.length)]!;
+
+  const generated = await generateProductPostCaption(chosen.id);
+  const pub = await publishToFacebookPage({
+    pageId,
+    caption: generated.caption,
+    imageUrl: generated.imageUrl,
+    linkUrl: generated.linkUrl,
+  });
+
+  const saved = await prisma.pagePost.create({
+    data: {
+      pageId,
+      productId: chosen.id,
+      caption: generated.caption,
+      imageUrl: generated.imageUrl,
+      linkUrl: generated.linkUrl,
+      status: pub.success ? "PUBLISHED" : "FAILED",
+      publishedAt: pub.success ? new Date() : null,
+      externalPostId: pub.externalPostId ?? null,
+      permalinkUrl: pub.permalinkUrl ?? null,
+      errorMessage: pub.error ?? null,
+    },
+  });
+
+  return {
+    id: saved.id,
+    status: saved.status,
+    productName: chosen.name,
+    angle: generated.angle,
+    permalinkUrl: saved.permalinkUrl ?? undefined,
+    error: pub.error,
   };
 }
 
@@ -212,42 +323,15 @@ export async function runAutoPagePostCron(): Promise<{
     results.push({ id: post.id, status, permalinkUrl: pub.permalinkUrl, error: pub.error });
   }
 
-  // If no scheduled posts were queued and AUTO_PAGE_POST_ENABLED=true, auto-pick a product
+  // If no scheduled posts were queued and AUTO_PAGE_POST_ENABLED=true, auto-pick a random non-repeating product + AI caption + image
   if (duePosts.length === 0 && process.env.AUTO_PAGE_POST_ENABLED === "true") {
-    const product = await prisma.product.findFirst({
-      where: { isActive: true },
-      orderBy: { updatedAt: "desc" },
+    const autoRes = await autoPickAndPublishRandomPost(env.META_PAGE_ID || "SIMULATOR_PAGE_001");
+    results.push({
+      id: autoRes.id,
+      status: autoRes.status,
+      permalinkUrl: autoRes.permalinkUrl,
+      error: autoRes.error,
     });
-    const pageId = env.META_PAGE_ID || "SIMULATOR_PAGE_001";
-    if (product) {
-      const generated = await generateProductPostCaption(product.id);
-      const pub = await publishToFacebookPage({
-        pageId,
-        caption: generated.caption,
-        imageUrl: generated.imageUrl,
-        linkUrl: generated.linkUrl,
-      });
-      const saved = await prisma.pagePost.create({
-        data: {
-          pageId,
-          productId: product.id,
-          caption: generated.caption,
-          imageUrl: generated.imageUrl,
-          linkUrl: generated.linkUrl,
-          status: pub.success ? "PUBLISHED" : "FAILED",
-          publishedAt: pub.success ? new Date() : null,
-          externalPostId: pub.externalPostId ?? null,
-          permalinkUrl: pub.permalinkUrl ?? null,
-          errorMessage: pub.error ?? null,
-        },
-      });
-      results.push({
-        id: saved.id,
-        status: saved.status,
-        permalinkUrl: saved.permalinkUrl ?? undefined,
-        error: pub.error,
-      });
-    }
   }
 
   return {
