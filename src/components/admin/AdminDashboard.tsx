@@ -46,6 +46,7 @@ type TabKey =
   | "flow-builder"
   | "auto-replies"
   | "pages"
+  | "page-posts"
   | "comments"
   | "api-settings"
   | "webhook-logs"
@@ -71,6 +72,7 @@ const NAV_ITEMS: Array<{ key: TabKey; label: string; icon: React.ComponentType<{
   { key: "flow-builder", label: "Chatbot Flow Builder", icon: GitBranch },
   { key: "auto-replies", label: "Auto Reply Rules", icon: Zap },
   { key: "pages", label: "Facebook Page Management", icon: Facebook },
+  { key: "page-posts", label: "Page Auto-Post & Share", icon: Send },
   { key: "comments", label: "Comment Automation", icon: MessageCircle },
   { key: "api-settings", label: "API Settings", icon: KeyRound },
   { key: "webhook-logs", label: "Webhook Logs", icon: Webhook },
@@ -117,6 +119,17 @@ export function AdminDashboard() {
   const [syncCategory, setSyncCategory] = useState("LAPTOP");
   const [syncLoading, setSyncLoading] = useState(false);
 
+  // Page Auto-Post state
+  const [pagePosts, setPagePosts] = useState<Array<Record<string, unknown>>>([]);
+  const [postProducts, setPostProducts] = useState<Array<{ id: string; name: string; price: number }>>([]);
+  const [selectedPostProdId, setSelectedPostProdId] = useState("");
+  const [postCaption, setPostCaption] = useState("");
+  const [postImageUrl, setPostImageUrl] = useState("");
+  const [postLinkUrl, setPostLinkUrl] = useState("");
+  const [postScheduledAt, setPostScheduledAt] = useState("");
+  const [postStatusMsg, setPostStatusMsg] = useState("");
+  const [postLoading, setPostLoading] = useState(false);
+
   const fetchOverview = useCallback(async () => {
     const res = await fetch("/api/admin/overview");
     if (res.ok) setOverview(await res.json());
@@ -155,7 +168,27 @@ export function AdminDashboard() {
     };
     const rType = resourceMap[activeTab];
     if (rType) void fetchResource(rType);
-  }, [activeTab, fetchOverview, fetchResource]);
+    if (activeTab === "page-posts") {
+      void (async () => {
+        const [pRes, prodRes] = await Promise.all([
+          fetch("/api/admin/posts"),
+          fetch("/api/admin/resources?type=products"),
+        ]);
+        if (pRes.ok) {
+          const d = (await pRes.json()) as { posts?: Array<Record<string, unknown>> };
+          setPagePosts(d.posts ?? []);
+        }
+        if (prodRes.ok) {
+          const d = (await prodRes.json()) as {
+            items?: Array<{ id: string; name: string; price: number }>;
+          };
+          const items = d.items ?? [];
+          setPostProducts(items);
+          if (!selectedPostProdId && items[0]) setSelectedPostProdId(items[0].id);
+        }
+      })();
+    }
+  }, [activeTab, fetchOverview, fetchResource, selectedPostProdId]);
 
   async function runSimulator(e: React.FormEvent) {
     e.preventDefault();
@@ -225,6 +258,67 @@ export function AdminDashboard() {
     setKbTitle("");
     setKbContent("");
     void fetchResource("knowledge");
+  }
+
+  async function generateAiCaption() {
+    if (!selectedPostProdId) return;
+    setPostLoading(true);
+    setPostStatusMsg("AI กำลังเขียนแคปชันโพสต์เพจ...");
+    try {
+      const res = await fetch("/api/admin/posts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "GENERATE_CAPTION", productId: selectedPostProdId }),
+      });
+      const data = (await res.json()) as { caption?: string; imageUrl?: string; linkUrl?: string; error?: string };
+      if (res.ok && data.caption) {
+        setPostCaption(data.caption);
+        setPostImageUrl(data.imageUrl ?? "");
+        setPostLinkUrl(data.linkUrl ?? "");
+        setPostStatusMsg("สร้างแคปชันเรียบร้อย! ตรวจสอบแล้วกดโพสต์หรือตั้งเวลาได้เลย");
+      } else {
+        setPostStatusMsg(data.error ?? "สร้างแคปชันไม่สำเร็จ");
+      }
+    } finally {
+      setPostLoading(false);
+    }
+  }
+
+  async function submitPagePost(action: "PUBLISH_NOW" | "SCHEDULE") {
+    if (!postCaption.trim()) return;
+    setPostLoading(true);
+    setPostStatusMsg(action === "PUBLISH_NOW" ? "กำลังโพสต์ลง Facebook Page..." : "กำลังบันทึกตารางเวลาโพสต์...");
+    try {
+      const res = await fetch("/api/admin/posts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          productId: selectedPostProdId || undefined,
+          caption: postCaption,
+          imageUrl: postImageUrl || undefined,
+          linkUrl: postLinkUrl || undefined,
+          scheduledAt: action === "SCHEDULE" ? postScheduledAt || undefined : undefined,
+        }),
+      });
+      const data = (await res.json()) as { error?: string; post?: { permalinkUrl?: string } };
+      if (res.ok) {
+        setPostStatusMsg(
+          action === "PUBLISH_NOW"
+            ? "โพสต์ลง Facebook Page สำเร็จแล้ว!"
+            : "ตั้งเวลาโพสต์อัตโนมัติสำเร็จ (Vercel Cron จะโพสต์ให้ตามเวลา)"
+        );
+        const listRes = await fetch("/api/admin/posts");
+        if (listRes.ok) {
+          const d = (await listRes.json()) as { posts?: Array<Record<string, unknown>> };
+          setPagePosts(d.posts ?? []);
+        }
+      } else {
+        setPostStatusMsg(`ไม่สำเร็จ: ${data.error ?? "ตรวจสอบสิทธิ์ pages_manage_posts ของ Page Token"}`);
+      }
+    } finally {
+      setPostLoading(false);
+    }
   }
 
   async function handleShopeeAutoSync(e: React.FormEvent) {
@@ -560,6 +654,145 @@ export function AdminDashboard() {
                   <div className="mt-1 text-slate-400 line-clamp-2">{String(doc.content ?? "")}</div>
                 </div>
               ))}
+            </div>
+          </div>
+        )}
+
+        {/* PAGE AUTO-POST & ONE-CLICK GROUP SHARE */}
+        {activeTab === "page-posts" && (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-200">
+              <strong>หมายเหตุด้านนโยบาย Meta:</strong> โพสต์ลง <strong>Facebook Page อัตโนมัติ</strong> ทำงานผ่าน Official Graph API (ต้องมีสิทธิ์ <code>pages_manage_posts</code>) + Vercel Cron ทุกวันเวลา 10:00 น. — ส่วน <strong>การแชร์ลงกลุ่ม Facebook</strong> ทาง Meta ยกเลิก Groups API ตั้งแต่ เม.ย. 2024 แล้ว จึงใช้ปุ่ม <strong>“แชร์ลงกลุ่ม”</strong> แบบ Official Share Dialog ด้านล่างเพื่อให้ปลอดภัย 100% ไม่เสี่ยงเพจโดนแบนครับ
+            </div>
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
+                <h3 className="text-sm font-bold text-white">สร้างโพสต์เพจอัตโนมัติด้วย AI</h3>
+                <div className="flex gap-2">
+                  <select
+                    value={selectedPostProdId}
+                    onChange={(e) => setSelectedPostProdId(e.target.value)}
+                    className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                  >
+                    {postProducts.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} (฿{Number(p.price).toLocaleString("th-TH")})
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => void generateAiCaption()}
+                    disabled={postLoading}
+                    className="rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
+                  >
+                    ✨ ให้ AI เขียนแคปชัน
+                  </button>
+                </div>
+
+                <textarea
+                  rows={8}
+                  value={postCaption}
+                  onChange={(e) => setPostCaption(e.target.value)}
+                  placeholder="กดปุ่ม 'ให้ AI เขียนแคปชัน' หรือพิมพ์ข้อความโพสต์ที่นี่..."
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-xs text-white"
+                />
+
+                <div className="grid gap-2 md:grid-cols-2">
+                  <input
+                    value={postImageUrl}
+                    onChange={(e) => setPostImageUrl(e.target.value)}
+                    placeholder="Image URL (ไม่บังคับ)"
+                    className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                  />
+                  <input
+                    type="datetime-local"
+                    value={postScheduledAt}
+                    onChange={(e) => setPostScheduledAt(e.target.value)}
+                    className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                  />
+                </div>
+
+                {postStatusMsg && <div className="text-xs text-emerald-400">{postStatusMsg}</div>}
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={postLoading || !postCaption.trim()}
+                    onClick={() => void submitPagePost("PUBLISH_NOW")}
+                    className="flex-1 rounded-lg bg-emerald-600 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
+                  >
+                    🚀 โพสต์ลงเพจทันที
+                  </button>
+                  <button
+                    type="button"
+                    disabled={postLoading || !postCaption.trim()}
+                    onClick={() => void submitPagePost("SCHEDULE")}
+                    className="flex-1 rounded-lg bg-indigo-600 py-2 text-xs font-bold text-white hover:bg-indigo-500 disabled:opacity-50"
+                  >
+                    ⏰ ตั้งเวลาโพสต์อัตโนมัติ
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-2.5">
+                <h3 className="text-sm font-bold text-white">ประวัติโพสต์เพจ ({pagePosts.length})</h3>
+                {pagePosts.length === 0 ? (
+                  <p className="text-xs text-slate-500">ยังไม่มีประวัติโพสต์</p>
+                ) : (
+                  pagePosts.map((post) => {
+                    const permalink = String(post.permalinkUrl ?? post.linkUrl ?? "");
+                    const shareDialogUrl = permalink
+                      ? `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(permalink)}`
+                      : "";
+                    return (
+                      <div key={String(post.id)} className="rounded-lg bg-slate-950 p-3 text-xs space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span
+                            className={`rounded px-2 py-0.5 text-[10px] font-bold ${
+                              post.status === "PUBLISHED"
+                                ? "bg-emerald-500/20 text-emerald-300"
+                                : post.status === "SCHEDULED"
+                                  ? "bg-sky-500/20 text-sky-300"
+                                  : "bg-rose-500/20 text-rose-300"
+                            }`}
+                          >
+                            {String(post.status)}
+                          </span>
+                          <div className="flex gap-2">
+                            {permalink && (
+                              <a
+                                href={permalink}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-sky-400 hover:underline"
+                              >
+                                เปิดดูโพสต์
+                              </a>
+                            )}
+                            {shareDialogUrl && (
+                              <a
+                                href={shareDialogUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="rounded bg-blue-600 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-blue-500"
+                              >
+                                แชร์ลงกลุ่ม
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                        <p className="text-slate-200 line-clamp-3 whitespace-pre-wrap">
+                          {String(post.caption ?? "")}
+                        </p>
+                        {Boolean(post.errorMessage) && (
+                          <p className="text-[11px] text-rose-400">Error: {String(post.errorMessage)}</p>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
             </div>
           </div>
         )}
