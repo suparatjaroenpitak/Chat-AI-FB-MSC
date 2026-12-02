@@ -113,6 +113,9 @@ export function AdminDashboard() {
     affiliateUrl: string;
   } | null>(null);
   const [prodSavedMsg, setProdSavedMsg] = useState("");
+  const [syncKeyword, setSyncKeyword] = useState("โน้ตบุ๊ก");
+  const [syncCategory, setSyncCategory] = useState("LAPTOP");
+  const [syncLoading, setSyncLoading] = useState(false);
 
   const fetchOverview = useCallback(async () => {
     const res = await fetch("/api/admin/overview");
@@ -222,6 +225,32 @@ export function AdminDashboard() {
     setKbTitle("");
     setKbContent("");
     void fetchResource("knowledge");
+  }
+
+  async function handleShopeeAutoSync(e: React.FormEvent) {
+    e.preventDefault();
+    if (!syncKeyword.trim()) return;
+    setSyncLoading(true);
+    setProdSavedMsg("กำลังดึงสินค้า + รูปจริง + ลิงก์ Affiliate จากบัญชี Shopee ของคุณ...");
+    try {
+      const res = await fetch("/api/admin/resources", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "shopee-auto-sync",
+          data: { keyword: syncKeyword, category: syncCategory, limit: 6 },
+        }),
+      });
+      const data = (await res.json()) as { synced?: number; error?: string };
+      if (res.ok) {
+        setProdSavedMsg(`ดึงสินค้าอัตโนมัติสำเร็จ ${data.synced ?? 0} รายการ (พร้อมรูปจริงและลิงก์บัญชีคุณ)`);
+        void fetchResource("products");
+      } else {
+        setProdSavedMsg(`ไม่สำเร็จ: ${data.error ?? "ตรวจสอบ Shopee API Key"}`);
+      }
+    } finally {
+      setSyncLoading(false);
+    }
   }
 
   async function saveProductEdit(e: React.FormEvent) {
@@ -538,6 +567,45 @@ export function AdminDashboard() {
         {/* PRODUCT CATALOG & AFFILIATE LINK MANAGER */}
         {activeTab === "products" && (
           <div className="space-y-4">
+            <form
+              onSubmit={handleShopeeAutoSync}
+              className="flex flex-wrap items-end gap-3 rounded-xl border border-orange-500/30 bg-slate-900 p-4"
+            >
+              <div className="flex-1 min-w-[200px]">
+                <label className="mb-1 block text-[11px] font-semibold text-orange-300">
+                  ดึงสินค้า + รูปจริง + ลิงก์ Affiliate จากบัญชี Shopee อัตโนมัติ (Official API)
+                </label>
+                <input
+                  value={syncKeyword}
+                  onChange={(e) => setSyncKeyword(e.target.value)}
+                  placeholder="เช่น โน้ตบุ๊ก, RTX 4060, RAM DDR5, SSD NVMe"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] text-slate-400">หมวดหมู่</label>
+                <select
+                  value={syncCategory}
+                  onChange={(e) => setSyncCategory(e.target.value)}
+                  className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                >
+                  {["LAPTOP", "GPU", "CPU", "RAM", "SSD", "MOTHERBOARD", "PSU", "CASE", "COOLER", "MONITOR"].map(
+                    (c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    )
+                  )}
+                </select>
+              </div>
+              <button
+                type="submit"
+                disabled={syncLoading}
+                className="rounded-lg bg-orange-500 px-4 py-2 text-xs font-bold text-white hover:bg-orange-400 disabled:opacity-50"
+              >
+                {syncLoading ? "กำลัง Sync..." : "🔄 ดึงจากบัญชี Shopee อัตโนมัติ"}
+              </button>
+            </form>
             {prodSavedMsg && <div className="text-xs text-emerald-400">{prodSavedMsg}</div>}
             {editingProd && (
               <form

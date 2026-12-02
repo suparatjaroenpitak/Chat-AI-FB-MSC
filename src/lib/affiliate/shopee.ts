@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { ProductCategory } from "@prisma/client";
 import { getEnv } from "../env";
 import { prisma } from "../prisma";
 import { logger } from "../logger";
@@ -167,4 +168,169 @@ export async function resolveProductAffiliateLink(
     disclosureText,
     note: "ยังไม่ได้เปิดใช้งาน Shopee Affiliate API หรือไม่พบลิงก์ Affiliate ของสินค้านี้ จึงส่งลิงก์เว็บไซต์ร้านแทน",
   };
+}
+
+export interface ShopeeSyncedProduct {
+  id: string;
+  name: string;
+  price: number;
+  imageUrl: string;
+  affiliateUrl: string;
+}
+
+/**
+ * Automatically fetches real products (with real Shopee images, live prices, and
+ * your own Shopee Affiliate offerLink) via Official Shopee Affiliate GraphQL API
+ * (`productOfferV2`) using your SHOPEE_AFFILIATE_APP_ID & SHOPEE_AFFILIATE_SECRET.
+ */
+export async function syncProductsFromShopeeAffiliate(params: {
+  keyword: string;
+  category?: ProductCategory;
+  limit?: number;
+}): Promise<{ synced: number; products: ShopeeSyncedProduct[]; error?: string }> {
+  const env = getEnv();
+  if (!env.SHOPEE_AFFILIATE_ENABLED || !env.SHOPEE_AFFILIATE_APP_ID || !env.SHOPEE_AFFILIATE_SECRET) {
+    return {
+      synced: 0,
+      products: [],
+      error:
+        "ยังไม่ได้ตั้งค่า SHOPEE_AFFILIATE_APP_ID, SHOPEE_AFFILIATE_SECRET และ SHOPEE_AFFILIATE_ENABLED=true บน Vercel",
+    };
+  }
+
+  const limit = Math.min(Math.max(params.limit ?? 6, 1), 20);
+  const timestamp = Math.floor(Date.now() / 1000);
+  const query = `query {
+    productOfferV2(keyword: ${JSON.stringify(params.keyword)}, limit: ${limit}, sortType: 2) {
+      nodes {
+        itemId
+        shopId
+        shopName
+        productName
+        priceMin
+        imageUrl
+        offerLink
+        ratingStar
+        commissionRate
+      }
+    }
+  }`;
+  const payload = JSON.stringify({ query });
+  const signature = crypto
+    .createHash("sha256")
+    .update(`${env.SHOPEE_AFFILIATE_APP_ID}${timestamp}${payload}${env.SHOPEE_AFFILIATE_SECRET}`)
+    .digest("hex");
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+
+  try {
+    const res = await fetch(env.SHOPEE_AFFILIATE_API_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `SHA256 Credential=${env.SHOPEE_AFFILIATE_APP_ID}, Timestamp=${timestamp}, Signature=${signature}`,
+      },
+      body: payload,
+      signal: controller.signal,
+    });
+
+    if (!res.ok) {
+      return { synced: 0, products: [], error: `Shopee Affiliate API HTTP ${res.status}` };
+    }
+
+    const json = (await res.json()) as {
+      data?: {
+        productOfferV2?: {
+          nodes?: Array<{
+            itemId?: string | number;
+            shopId?: string | number;
+            shopName?: string;
+            productName?: string;
+            priceMin?: string | number;
+            imageUrl?: string;
+            offerLink?: string;
+            ratingStar?: string | number;
+            commissionRate?: string | number;
+          }>;
+        };
+      };
+      errors?: Array<{ message?: string }>;
+    };
+
+    if (json.errors?.length) {
+      return {
+        synced: 0,
+        products: [],
+        error: json.errors[0]?.message ?? "Shopee Affiliate GraphQL error",
+      };
+    }
+
+    const nodes = json.data?.productOfferV2?.nodes ?? [];
+    const syncedProducts: ShopeeSyncedProduct[] = [];
+
+    for (const node of nodes) {
+      if (!node.itemId || !node.productName || !node.offerLink) continue;
+      const itemId = String(node.itemId);
+      const shopId = node.shopId ? String(node.shopId) : undefined;
+      const sku = `SHOPEE-${itemId}`;
+      const slug = `shopee-${itemId}`;
+      const price = Number(node.priceMin ?? 0);
+      const imageUrl = node.imageUrl || "https://placehold.co/600x400/0f172a/38bdf8?text=Shopee";
+      const brand = node.productName.split(/\s+/)[0]?.slice(0, 30) || "Shopee";
+
+      const saved = await prisma.product.upsert({
+        where: { sku },
+        update: {
+          name: node.productName,
+          price,
+          imageUrl,
+          shopName: node.shopName || "Shopee Official",
+          shopeeItemId: itemId,
+          shopeeShopId: shopId,
+          affiliateUrl: node.offerLink,
+          rating: node.ratingStar ? Number(node.ratingStar) : null,
+          commissionRate: node.commissionRate ? Number(node.commissionRate) : null,
+          priceUpdatedAt: new Date(),
+          isActive: true,
+        },
+        create: {
+          sku,
+          slug,
+          name: node.productName,
+          brand,
+          category: params.category ?? ProductCategory.LAPTOP,
+          price,
+          imageUrl,
+          description: `${node.productName} (ดึงข้อมูลและลิงก์ Affiliate อัตโนมัติจากบัญชี Shopee Affiliate)`,
+          specs: { source: "SHOPEE_AFFILIATE_API", keyword: params.keyword },
+          rating: node.ratingStar ? Number(node.ratingStar) : null,
+          shopName: node.shopName || "Shopee Official",
+          shopeeItemId: itemId,
+          shopeeShopId: shopId,
+          affiliateUrl: node.offerLink,
+          commissionRate: node.commissionRate ? Number(node.commissionRate) : null,
+          isActive: true,
+        },
+      });
+
+      syncedProducts.push({
+        id: saved.id,
+        name: saved.name,
+        price: Number(saved.price),
+        imageUrl: saved.imageUrl,
+        affiliateUrl: saved.affiliateUrl ?? node.offerLink,
+      });
+    }
+
+    return { synced: syncedProducts.length, products: syncedProducts };
+  } catch (err) {
+    return {
+      synced: 0,
+      products: [],
+      error: err instanceof Error ? err.message : String(err),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
 }

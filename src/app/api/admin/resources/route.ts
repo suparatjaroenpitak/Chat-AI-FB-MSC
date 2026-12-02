@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ProductCategory } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { encryptSecret } from "@/lib/crypto";
 import { indexKnowledgeDocument } from "@/lib/ai/rag";
 import { deleteCustomerDataPdpa, recordAuditLog } from "@/lib/security/audit";
+import { syncProductsFromShopeeAffiliate } from "@/lib/affiliate/shopee";
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const { searchParams } = new URL(req.url);
@@ -263,6 +265,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         });
 
         return NextResponse.json({ item: updated });
+      }
+      case "shopee-auto-sync": {
+        const keyword = String(body.data.keyword ?? "โน้ตบุ๊ก");
+        const category = (body.data.category as ProductCategory | undefined) ?? ProductCategory.LAPTOP;
+        const limit = Number(body.data.limit ?? 6);
+        const result = await syncProductsFromShopeeAffiliate({ keyword, category, limit });
+        return NextResponse.json(result, { status: result.error ? 400 : 200 });
       }
       case "product-update": {
         const productId = String(body.data.productId ?? "");
