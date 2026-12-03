@@ -3,6 +3,7 @@ import { getEnv } from "../env";
 import { decryptSecret } from "../crypto";
 import { generateAICompletion } from "../ai/provider";
 import { resolveProductAffiliateLink } from "../affiliate/shopee";
+import { validateSafeExternalUrl } from "../security/prompt-guard";
 import { logger } from "../logger";
 
 export interface PagePublishResult {
@@ -77,8 +78,58 @@ export function buildArticlePosterUrl(title: string, tag: string, subtitle: stri
 }
 
 /**
- * Generates a general AI & Technology news/insight article in Thai (NO affiliate links)
- * along with a matching generated 1200x630 poster image URL.
+ * Searches Wikimedia Commons (free official API, no key required) for a real image URL
+ * matching the English keyword suggested by Groq.
+ */
+async function searchWikimediaImageUrl(keyword: string): Promise<string | null> {
+  try {
+    const q = encodeURIComponent(keyword.slice(0, 80));
+    const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${q}&gsrnamespace=6&gsrlimit=5&prop=imageinfo&iiprop=url|mime&iiurlwidth=1200&format=json&origin=*`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      query?: {
+        pages?: Record<
+          string,
+          { imageinfo?: Array<{ thumburl?: string; url?: string; mime?: string }> }
+        >;
+      };
+    };
+    const pages = Object.values(data.query?.pages ?? {});
+    for (const p of pages) {
+      const info = p.imageinfo?.[0];
+      if (info?.mime && (info.mime === "image/jpeg" || info.mime === "image/png")) {
+        const candidate = info.thumburl || info.url;
+        if (candidate && validateSafeExternalUrl(candidate)) return candidate;
+      }
+    }
+  } catch {
+    // Non-fatal
+  }
+  return null;
+}
+
+/**
+ * Verifies that a candidate image URL is reachable and actually returns valid image bytes.
+ */
+async function verifyDownloadableImageUrl(url: string): Promise<boolean> {
+  if (!validateSafeExternalUrl(url)) return false;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
+    if (!res.ok) return false;
+    const ct = res.headers.get("content-type") || "";
+    if (!ct.startsWith("image/")) return false;
+    const buf = await res.arrayBuffer();
+    return buf.byteLength > 5000;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Generates a general AI & Technology news/insight article in Thai (NO links in caption)
+ * and asks Groq to produce a matching image URL / visual prompt, then resolves and verifies
+ * a real downloadable image URL for the app to fetch and attach to the Facebook Page post.
  */
 export async function generateAiTechNewsArticle(): Promise<{
   title: string;
@@ -118,33 +169,96 @@ export async function generateAiTechNewsArticle(): Promise<{
       {
         role: "system",
         content:
-          "คุณคือบรรณาธิการข่าว AI และเทคโนโลยีบน Facebook Page เขียนบทความภาษาไทยให้อ่านง่าย น่าสนใจ เป็นกันเอง ความยาวพอดี (120-200 คำ) แบ่งย่อหน้าชัดเจน ใช้ Bullet และอีโมจิพอเหมาะ ห้ามใส่ลิงก์เว็บหรือลิงก์ขายสินค้าเด็ดขาด ปิดท้ายด้วยคำถามชวนคอมเมนต์และแฮชแท็ก #ข่าวAI #เทคโนโลยี #TechNews",
+          'คุณคือบรรณาธิการข่าว AI และเทคโนโลยีบน Facebook Page ตอบกลับเป็น JSON เท่านั้นในรูปแบบ {"caption":"...","imagePrompt":"...","imageKeyword":"...","imageUrl":"..."} โดย:\n1. caption: บทความภาษาไทยอ่านง่าย น่าสนใจ (120-200 คำ) แบ่งย่อหน้า มี Bullet และอีโมจิพอเหมาะ ห้ามใส่ URL หรือลิงก์ใดๆ ใน caption เด็ดขาด ปิดท้ายด้วยคำถามชวนคอมเมนต์และ #ข่าวAI #เทคโนโลยี #TechNews\n2. imagePrompt: คำบรรยายภาพประกอบภาษาอังกฤษสั้นๆ สไตล์เทคโนโลยีทันสมัย ไม่มีตัวอักษรในภาพ\n3. imageKeyword: คำค้นหารูปภาพภาษาอังกฤษ 2-4 คำ เช่น artificial intelligence technology\n4. imageUrl: ลิงก์รูปภาพประกอบ (ถ้ามี) หรือเว้นว่างเพื่อให้ระบบสร้าง/ค้นหารูปจริงจาก imagePrompt',
       },
       {
         role: "user",
-        content: `หัวข้อ: ${picked.headline}\nคำแนะนำ: ${picked.prompt}\nเงื่อนไขสำคัญ: ห้ามใส่ URL หรือลิงก์ใดๆ ในบทความ`,
+        content: `หัวข้อ: ${picked.headline}\nคำแนะนำ: ${picked.prompt}\nตอบเป็น JSON เท่านั้น`,
       },
     ],
     temperature: 0.75,
-    maxTokens: 600,
+    maxTokens: 750,
   });
 
-  // Strip any accidental URLs if LLM generated one
-  const rawCaption =
-    aiRes && aiRes.content.trim().length > 40 ? aiRes.content.trim() : fallbackArticle;
+  let rawCaption = fallbackArticle;
+  let groqImageUrl = "";
+  let imagePrompt = `futuristic ${picked.tag.toLowerCase()} artificial intelligence glowing blue digital technology, photorealistic, clean composition, no text`;
+  let imageKeyword = `artificial intelligence ${picked.tag.toLowerCase()}`;
+
+  if (aiRes?.content) {
+    const text = aiRes.content.trim();
+    const jsonMatch = text.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      try {
+        const parsed = JSON.parse(jsonMatch[0]) as {
+          caption?: string;
+          imagePrompt?: string;
+          imageKeyword?: string;
+          imageUrl?: string;
+        };
+        if (parsed.caption && parsed.caption.trim().length > 40) {
+          rawCaption = parsed.caption.trim();
+        }
+        if (parsed.imagePrompt && parsed.imagePrompt.trim().length > 5) {
+          imagePrompt = parsed.imagePrompt.trim();
+        }
+        if (parsed.imageKeyword && parsed.imageKeyword.trim().length > 2) {
+          imageKeyword = parsed.imageKeyword.trim();
+        }
+        if (parsed.imageUrl && parsed.imageUrl.startsWith("http")) {
+          groqImageUrl = parsed.imageUrl.trim();
+        }
+      } catch {
+        if (text.length > 40) rawCaption = text;
+      }
+    } else if (text.length > 40) {
+      rawCaption = text;
+    }
+  }
+
+  // Strip any accidental URLs from caption
   const cleanCaption = rawCaption.replace(/https?:\/\/\S+/gi, "").trim();
 
-  const imageUrl = buildArticlePosterUrl(
-    picked.headline,
-    picked.tag,
-    "อัปเดตความรู้ AI และเทคโนโลยีประจำวัน"
-  );
+  // Resolve real downloadable image URL in priority order:
+  // 1. Direct URL suggested by Groq (verified downloadable image)
+  // 2. Dynamic AI-generated image URL built from Groq's imagePrompt (Pollinations)
+  // 3. Real photo URL found via Wikimedia Commons API using Groq's imageKeyword
+  // 4. Built-in /api/og/article PNG poster fallback
+  let resolvedImageUrl = "";
+
+  if (groqImageUrl && (await verifyDownloadableImageUrl(groqImageUrl))) {
+    resolvedImageUrl = groqImageUrl;
+  }
+
+  if (!resolvedImageUrl) {
+    const pollinationsUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(
+      imagePrompt.slice(0, 220)
+    )}?width=1200&height=630&nologo=true&seed=${Date.now() % 100000}`;
+    if (await verifyDownloadableImageUrl(pollinationsUrl)) {
+      resolvedImageUrl = pollinationsUrl;
+    }
+  }
+
+  if (!resolvedImageUrl) {
+    const wikiUrl = await searchWikimediaImageUrl(imageKeyword);
+    if (wikiUrl && (await verifyDownloadableImageUrl(wikiUrl))) {
+      resolvedImageUrl = wikiUrl;
+    }
+  }
+
+  if (!resolvedImageUrl) {
+    resolvedImageUrl = buildArticlePosterUrl(
+      picked.headline,
+      picked.tag,
+      "อัปเดตความรู้ AI และเทคโนโลยีประจำวัน"
+    );
+  }
 
   return {
     title: picked.headline,
     tag: picked.tag,
     caption: cleanCaption,
-    imageUrl,
+    imageUrl: resolvedImageUrl,
   };
 }
 
