@@ -169,55 +169,47 @@ export async function generateAiTechNewsArticle(): Promise<{
       {
         role: "system",
         content:
-          'คุณคือบรรณาธิการข่าว AI และเทคโนโลยีบน Facebook Page ตอบกลับเป็น JSON เท่านั้นในรูปแบบ {"caption":"...","imagePrompt":"...","imageKeyword":"...","imageUrl":"..."} โดย:\n1. caption: บทความภาษาไทยอ่านง่าย น่าสนใจ (120-200 คำ) แบ่งย่อหน้า มี Bullet และอีโมจิพอเหมาะ ห้ามใส่ URL หรือลิงก์ใดๆ ใน caption เด็ดขาด ปิดท้ายด้วยคำถามชวนคอมเมนต์และ #ข่าวAI #เทคโนโลยี #TechNews\n2. imagePrompt: คำบรรยายภาพประกอบภาษาอังกฤษสั้นๆ สไตล์เทคโนโลยีทันสมัย ไม่มีตัวอักษรในภาพ\n3. imageKeyword: คำค้นหารูปภาพภาษาอังกฤษ 2-4 คำ เช่น artificial intelligence technology\n4. imageUrl: ลิงก์รูปภาพประกอบ (ถ้ามี) หรือเว้นว่างเพื่อให้ระบบสร้าง/ค้นหารูปจริงจาก imagePrompt',
+          "คุณคือบรรณาธิการข่าว AI และเทคโนโลยีบน Facebook Page เขียนบทความภาษาไทยให้อ่านง่าย น่าสนใจ เป็นกันเอง ความยาว 100-160 คำ แบ่งย่อหน้าสวยงาม ใช้ Bullet และอีโมจิพอเหมาะ ห้ามใส่ URL หรือลิงก์ใดๆ เด็ดขาด ปิดท้ายด้วยคำถามชวนคอมเมนต์และแฮชแท็ก #ข่าวAI #เทคโนโลยี #TechNews\n\nรูปแบบการตอบ (ห้ามตอบเป็น JSON และห้ามใส่เครื่องหมายปีกกา):\nIMAGE_PROMPT: <คำบรรยายภาพประกอบภาษาอังกฤษ 1 บรรทัด ไม่มีตัวอักษรในภาพ>\nIMAGE_KEYWORD: <คำค้นหารูปภาพภาษาอังกฤษ 2-4 คำ>\nARTICLE:\n<เนื้อหาบทความภาษาไทยที่พร้อมโพสต์ทันที>",
       },
       {
         role: "user",
-        content: `หัวข้อ: ${picked.headline}\nคำแนะนำ: ${picked.prompt}\nตอบเป็น JSON เท่านั้น`,
+        content: `หัวข้อ: ${picked.headline}\nคำแนะนำ: ${picked.prompt}`,
       },
     ],
-    temperature: 0.75,
-    maxTokens: 750,
+    temperature: 0.7,
+    maxTokens: 1800,
   });
 
   let rawCaption = fallbackArticle;
-  let groqImageUrl = "";
+  const groqImageUrl = "";
   let imagePrompt = `futuristic ${picked.tag.toLowerCase()} artificial intelligence glowing blue digital technology, photorealistic, clean composition, no text`;
   let imageKeyword = `artificial intelligence ${picked.tag.toLowerCase()}`;
 
   if (aiRes?.content) {
     const text = aiRes.content.trim();
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (jsonMatch) {
-      try {
-        const parsed = JSON.parse(jsonMatch[0]) as {
-          caption?: string;
-          imagePrompt?: string;
-          imageKeyword?: string;
-          imageUrl?: string;
-        };
-        if (parsed.caption && parsed.caption.trim().length > 40) {
-          rawCaption = parsed.caption.trim();
-        }
-        if (parsed.imagePrompt && parsed.imagePrompt.trim().length > 5) {
-          imagePrompt = parsed.imagePrompt.trim();
-        }
-        if (parsed.imageKeyword && parsed.imageKeyword.trim().length > 2) {
-          imageKeyword = parsed.imageKeyword.trim();
-        }
-        if (parsed.imageUrl && parsed.imageUrl.startsWith("http")) {
-          groqImageUrl = parsed.imageUrl.trim();
-        }
-      } catch {
-        if (text.length > 40) rawCaption = text;
-      }
-    } else if (text.length > 40) {
-      rawCaption = text;
+    const promptMatch = text.match(/IMAGE_PROMPT:\s*(.+)/i);
+    const kwMatch = text.match(/IMAGE_KEYWORD:\s*(.+)/i);
+    const articleMatch = text.match(/ARTICLE:\s*([\s\S]+)/i);
+
+    if (promptMatch?.[1]) imagePrompt = promptMatch[1].trim();
+    if (kwMatch?.[1]) imageKeyword = kwMatch[1].trim();
+
+    if (articleMatch?.[1] && articleMatch[1].trim().length > 40) {
+      rawCaption = articleMatch[1].trim();
+    } else if (!text.startsWith("{") && !text.includes('"caption"') && text.length > 40) {
+      rawCaption = text
+        .replace(/^IMAGE_PROMPT:.*$/gim, "")
+        .replace(/^IMAGE_KEYWORD:.*$/gim, "")
+        .trim();
     }
   }
 
-  // Strip any accidental URLs from caption
-  const cleanCaption = rawCaption.replace(/https?:\/\/\S+/gi, "").trim();
+  // Strip any accidental URLs, markdown bold **, or stray JSON artifacts
+  const cleanCaption = rawCaption
+    .replace(/https?:\/\/\S+/gi, "")
+    .replace(/\\n/g, "\n")
+    .replace(/\*\*/g, "")
+    .trim();
 
   // Resolve real downloadable image URL in priority order:
   // 1. Direct URL suggested by Groq (verified downloadable image)
