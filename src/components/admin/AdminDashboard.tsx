@@ -700,7 +700,7 @@ export function AdminDashboard() {
                   🤖 โหมดโพสต์ข่าว AI &amp; เทคโนโลยีอัตโนมัติ (ไม่มีลิงก์ + มีภาพประกอบ)
                 </div>
                 <div>
-                  AI สุ่มหัวข้อบทความ AI &amp; เทคโนโลยีไม่ซ้ำ + ภาพประกอบอัตโนมัติ โพสต์วันละ 4 รอบเวลา <strong>06:00, 12:00, 18:00, 21:00 น.</strong> (ผ่าน GitHub Actions Cron)
+                  AI สุ่มหัวข้อบทความ AI &amp; เทคโนโลยีไม่ซ้ำ + ภาพประกอบอัตโนมัติ โพสต์อัตโนมัติ <strong>ทุก 5 นาที</strong> (ผ่าน GitHub Actions Cron)
                 </div>
               </div>
               <button
