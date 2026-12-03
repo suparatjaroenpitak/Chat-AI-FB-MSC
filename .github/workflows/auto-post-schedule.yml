@@ -1,0 +1,26 @@
+name: Auto Post AI & Tech News (06:00, 12:00, 18:00 TH)
+
+on:
+  schedule:
+    # Thailand time (UTC+7):
+    # 06:00 TH = 23:00 UTC
+    # 12:00 TH = 05:00 UTC
+    # 18:00 TH = 11:00 UTC
+    - cron: "0 23 * * *"
+    - cron: "0 5 * * *"
+    - cron: "0 11 * * *"
+  workflow_dispatch:
+
+jobs:
+  trigger-auto-post:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger MSC AI & Tech News Auto-Post on Vercel
+        run: |
+          RESPONSE=$(curl -sS -w "\nHTTP_STATUS:%{http_code}" "https://chat-ai-fb-msc.vercel.app/api/cron/auto-post")
+          echo "$RESPONSE"
+          STATUS=$(echo "$RESPONSE" | tail -n1 | sed 's/HTTP_STATUS://')
+          if [ "$STATUS" -ge 400 ]; then
+            echo "Auto-post failed with HTTP $STATUS"
+            exit 1
+          fi

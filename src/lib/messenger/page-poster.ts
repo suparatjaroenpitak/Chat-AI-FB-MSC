@@ -13,46 +13,145 @@ export interface PagePublishResult {
   error?: string;
 }
 
-const CONTENT_ANGLES = [
+const AI_TECH_TOPICS = [
   {
-    key: "PRODUCT_SPOTLIGHT",
-    instruction: "เขียนโพสต์รีวิวเจาะลึกสินค้าเด่นประจำวัน บอกจุดเด่น 3 ข้อ เหมาะกับใคร และข้อจำกัดอย่างตรงไปตรงมา",
+    tag: "AI AGENTS",
+    headline: "AI Agent ยุคใหม่: จากแค่แชทบอท สู่ผู้ช่วยที่ทำงานแทนได้จริง",
+    prompt: "เขียนบทความสั้นน่าอ่านเกี่ยวกับเทรนด์ AI Agent ที่ช่วยทำงานอัตโนมัติในธุรกิจและชีวิตประจำวัน",
   },
   {
-    key: "BUDGET_GUIDE",
-    instruction: "เขียนโพสต์แนะนำความคุ้มค่าเทียบกับราคา บอกว่าทำไมรุ่นนี้ถึงน่าสนใจในงบนี้",
+    tag: "GENERATIVE AI",
+    headline: "เทคนิคเขียน Prompt ให้ AI ตอบแม่นยำและใช้งานได้จริงในงานประจำวัน",
+    prompt: "เขียนบทความแนะนำเทคนิคการใช้ AI / Prompting ให้ได้ผลลัพธ์คุณภาพสูงสำหรับคนทำงาน",
   },
   {
-    key: "TECH_TIP",
-    instruction: "ขึ้นต้นด้วยทิปส์ความรู้ไอทีสั้นๆ 2-3 บรรทัดที่เกี่ยวกับหมวดสินค้านี้ แล้วค่อยเชื่อมเข้าสู่การแนะนำสินค้าอย่างเป็นธรรมชาติ",
+    tag: "LOCAL AI & HARDWARE",
+    headline: "ทำไมเทรนด์รัน Local AI บนคอมพิวเตอร์ส่วนตัวถึงกำลังมาแรง",
+    prompt: "เขียนบทความเกี่ยวกับการรันโมเดล AI บนเครื่องส่วนตัว (Local LLM / On-Device AI) ข้อดีเรื่องความเป็นส่วนตัวและสเปกที่เกี่ยวข้อง",
   },
   {
-    key: "USE_CASE_BUILD",
-    instruction: "เขียนโพสต์เน้นการใช้งานจริง เช่น เล่นเกม ทำงานเอกสาร แต่งภาพ ตัดต่อ หรือเรียนออนไลน์ ว่าสินค้านี้ตอบโจทย์ยังไง",
+    tag: "CYBERSECURITY",
+    headline: "รู้ทันภัยไซเบอร์ยุค AI: วิธีป้องกัน Deepfake และ Phishing เบื้องต้น",
+    prompt: "เขียนบทความให้ความรู้ด้านความปลอดภัยไซเบอร์ในยุค AI วิธีสังเกต Deepfake และการป้องกันบัญชี",
   },
   {
-    key: "QUICK_QNA",
-    instruction: "ขึ้นต้นด้วยคำถามที่ลูกค้ามักถามบ่อยเกี่ยวกับการเลือกซื้อสินค้ากลุ่มนี้ แล้วตอบสั้นๆ พร้อมแนะนำรุ่นนี้เป็นตัวเลือก",
+    tag: "AI FOR WORK",
+    headline: "5 วิธีใช้ AI ลดเวลางานเอกสารและสรุปข้อมูลให้เร็วขึ้นหลายเท่า",
+    prompt: "เขียนบทความแชร์ 5 แนวทางใช้ AI เพิ่มประสิทธิภาพการทำงานประจำวันแบบทำตามได้ทันที",
+  },
+  {
+    tag: "CLOUD & EDGE AI",
+    headline: "Edge AI คืออะไร? ทำไมชิป NPU ในอุปกรณ์ยุคใหม่ถึงสำคัญ",
+    prompt: "เขียนบทความอธิบาย Edge AI และชิป NPU แบบเข้าใจง่ายสำหรับคนทั่วไป",
+  },
+  {
+    tag: "SOFTWARE DEV",
+    headline: "AI Coding Assistant กำลังเปลี่ยนวิธีพัฒนาซอฟต์แวร์อย่างไร",
+    prompt: "เขียนบทความเกี่ยวกับบทบาทของ AI ในการช่วยเขียนโค้ด ทดสอบระบบ และสิ่งที่นักพัฒนาต้องปรับตัว",
+  },
+  {
+    tag: "TECH TREND",
+    headline: "อนาคตของ Multimodal AI: เมื่อ AI เข้าใจทั้งข้อความ ภาพ เสียง และวิดีโอพร้อมกัน",
+    prompt: "เขียนบทความอธิบาย Multimodal AI และตัวอย่างการประยุกต์ใช้จริงในยุคปัจจุบัน",
+  },
+  {
+    tag: "AUTOMATION",
+    headline: "Workflow Automation + AI: เปลี่ยนงานซ้ำซากให้รันอัตโนมัติ 24 ชั่วโมง",
+    prompt: "เขียนบทความเกี่ยวกับการผสาน AI เข้ากับระบบ Workflow Automation เพื่อลดงานซ้ำซ้อน",
+  },
+  {
+    tag: "DATA & PRIVACY",
+    headline: "ใช้ AI อย่างปลอดภัย: ข้อมูลแบบไหนที่ไม่ควรส่งให้ AI สาธารณะ",
+    prompt: "เขียนบทความเตือนสติและแนะนำแนวทางป้องกันข้อมูลรั่วไหลเมื่อใช้งาน AI ในองค์กร",
   },
 ] as const;
 
-export function resolvePostImageUrl(productId: string, rawImageUrl?: string | null): string {
+export function buildArticlePosterUrl(title: string, tag: string, subtitle: string): string {
   const base = getEnv().APP_URL.replace(/\/$/, "");
-  if (rawImageUrl && !rawImageUrl.includes("placehold.co") && rawImageUrl.startsWith("http")) {
-    return rawImageUrl;
-  }
-  // Automatically generate a crisp 1200x630 social card image when product has no real photo yet
-  return `${base}/api/og/product/${encodeURIComponent(productId)}`;
+  const q = new URLSearchParams({
+    title: title.slice(0, 100),
+    tag: tag.slice(0, 30),
+    subtitle: subtitle.slice(0, 120),
+  });
+  return `${base}/api/og/article?${q.toString()}`;
 }
 
 /**
- * Generates an engaging Thai Facebook Page product post caption using the active AI model
- * (openai/gpt-oss-120b on Groq) with randomized content angles, grounded product data, and affiliate disclosure.
+ * Generates a general AI & Technology news/insight article in Thai (NO affiliate links)
+ * along with a matching generated 1200x630 poster image URL.
  */
-export async function generateProductPostCaption(
-  productId: string,
-  angleOverride?: string
-): Promise<{
+export async function generateAiTechNewsArticle(): Promise<{
+  title: string;
+  tag: string;
+  caption: string;
+  imageUrl: string;
+}> {
+  // Avoid repeating recently posted headlines
+  const recentPosts = await prisma.pagePost.findMany({
+    orderBy: { createdAt: "desc" },
+    take: 6,
+    select: { caption: true },
+  });
+  const recentText = recentPosts.map((p) => p.caption).join("\n");
+  const freshTopics = AI_TECH_TOPICS.filter((t) => !recentText.includes(t.headline));
+  const pool = freshTopics.length > 0 ? freshTopics : [...AI_TECH_TOPICS];
+  const picked = pool[Math.floor(Math.random() * pool.length)]!;
+
+  const fallbackArticle = [
+    `🤖 ${picked.headline}`,
+    "",
+    `ในยุคที่เทคโนโลยี AI พัฒนาอย่างรวดเร็ว การเข้าใจเครื่องมือและแนวคิดใหม่ๆ ช่วยให้เราทำงานได้ฉลาดขึ้น ประหยัดเวลา และเตรียมพร้อมรับการเปลี่ยนแปลงในอนาคต`,
+    "",
+    `📌 ประเด็นสำคัญที่น่าติดตาม:`,
+    `• AI ไม่ได้เข้ามาแทนที่คนทั้งหมด แต่คนที่ใช้ AI เป็นจะทำงานได้เร็วและแม่นยำกว่า`,
+    `• การเลือกใช้เทคโนโลยีให้เหมาะกับงานและคำนึงถึงความปลอดภัยข้อมูลคือหัวใจสำคัญ`,
+    `• ติดตามอัปเดตข่าวสาร AI และเทคโนโลยีได้ทุกวันที่เพจนี้ (06:00 / 12:00 / 18:00 น.)`,
+    "",
+    `เพื่อนๆ คิดเห็นอย่างไรกับเทรนด์นี้ คอมเมนต์แลกเปลี่ยนกันได้เลยครับ 👇`,
+    "",
+    `#ข่าวAI #เทคโนโลยี #AIประเทศไทย #นวัตกรรม #TechNews`,
+  ].join("\n");
+
+  const aiRes = await generateAICompletion({
+    agentKey: "customer_service",
+    messages: [
+      {
+        role: "system",
+        content:
+          "คุณคือบรรณาธิการข่าว AI และเทคโนโลยีบน Facebook Page เขียนบทความภาษาไทยให้อ่านง่าย น่าสนใจ เป็นกันเอง ความยาวพอดี (120-200 คำ) แบ่งย่อหน้าชัดเจน ใช้ Bullet และอีโมจิพอเหมาะ ห้ามใส่ลิงก์เว็บหรือลิงก์ขายสินค้าเด็ดขาด ปิดท้ายด้วยคำถามชวนคอมเมนต์และแฮชแท็ก #ข่าวAI #เทคโนโลยี #TechNews",
+      },
+      {
+        role: "user",
+        content: `หัวข้อ: ${picked.headline}\nคำแนะนำ: ${picked.prompt}\nเงื่อนไขสำคัญ: ห้ามใส่ URL หรือลิงก์ใดๆ ในบทความ`,
+      },
+    ],
+    temperature: 0.75,
+    maxTokens: 600,
+  });
+
+  // Strip any accidental URLs if LLM generated one
+  const rawCaption =
+    aiRes && aiRes.content.trim().length > 40 ? aiRes.content.trim() : fallbackArticle;
+  const cleanCaption = rawCaption.replace(/https?:\/\/\S+/gi, "").trim();
+
+  const imageUrl = buildArticlePosterUrl(
+    picked.headline,
+    picked.tag,
+    "อัปเดตความรู้ AI และเทคโนโลยีประจำวัน"
+  );
+
+  return {
+    title: picked.headline,
+    tag: picked.tag,
+    caption: cleanCaption,
+    imageUrl,
+  };
+}
+
+/**
+ * Generates a product post caption (kept for optional manual product posts in Admin UI).
+ */
+export async function generateProductPostCaption(productId: string): Promise<{
   caption: string;
   imageUrl: string;
   linkUrl: string;
@@ -63,129 +162,28 @@ export async function generateProductPostCaption(
 
   const aff = await resolveProductAffiliateLink(product.id, "facebookpage", "website");
   const linkUrl = aff?.websiteUrl ?? `${getEnv().APP_URL}/products/${product.slug}`;
-  const imageUrl = resolvePostImageUrl(product.id, product.imageUrl);
   const priceStr = Number(product.price).toLocaleString("th-TH");
+  const base = getEnv().APP_URL.replace(/\/$/, "");
+  const imageUrl =
+    product.imageUrl && !product.imageUrl.includes("placehold.co")
+      ? product.imageUrl
+      : `${base}/api/og/product/${encodeURIComponent(product.id)}`;
 
-  const pickedAngle =
-    CONTENT_ANGLES.find((a) => a.key === angleOverride) ??
-    CONTENT_ANGLES[Math.floor(Math.random() * CONTENT_ANGLES.length)]!;
-
-  const fallbackCaption = [
-    `🔥 แนะนำสินค้า IT คุ้มค่าวันนี้: ${product.name}`,
-    `💰 ราคาอัปเดต: ฿${priceStr} (ราคาอาจเปลี่ยนแปลงตามช่วงเวลา)`,
-    `✨ จุดเด่น: ${product.description}`,
-    "",
-    `👉 ดูสเปกและสั่งซื้อได้ที่: ${linkUrl}`,
-    `💬 ทักแชทเพจสอบถามสเปกหรือให้ AI ช่วยจัดสเปกคอมตามงบได้เลยครับ!`,
-    "",
-    `หมายเหตุ: MSC Computer Store อาจได้รับค่าคอมมิชชันจากการแนะนำสินค้า (Affiliate)`,
-    `#MSCComputerStore #${product.brand} #${product.category} #คอมพิวเตอร์`,
+  const caption = [
+    `🔥 ${product.name}`,
+    `💰 ราคาอัปเดต: ฿${priceStr}`,
+    `✨ ${product.description}`,
+    `👉 ${linkUrl}`,
   ].join("\n");
 
-  const aiRes = await generateAICompletion({
-    agentKey: "computer_sales",
-    messages: [
-      {
-        role: "system",
-        content:
-          "คุณคือนักเขียนคอนเทนต์ Facebook Page ของ MSC Computer Store เขียนโพสต์ภาษาไทยน่าอ่าน เป็นธรรมชาติ มีอีโมจิพอเหมาะ ห้ามแต่งสเปกหรือราคาเกินจากข้อมูลที่ให้ และต้องใส่ลิงก์สินค้าพร้อมข้อความเปิดเผย Affiliate เสมอ",
-      },
-      {
-        role: "user",
-        content: `สไตล์คอนเทนต์วันนี้: ${pickedAngle.instruction}\n\nข้อมูลสินค้าจริง:\nชื่อ: ${product.name}\nแบรนด์: ${product.brand}\nหมวด: ${product.category}\nราคา: ฿${priceStr}\nรายละเอียด: ${product.description}\nลิงก์สินค้า: ${linkUrl}`,
-      },
-    ],
-    temperature: 0.7,
-    maxTokens: 500,
-  });
-
-  const caption =
-    aiRes && aiRes.content.trim().length > 20 ? aiRes.content.trim() : fallbackCaption;
-
-  return {
-    caption,
-    imageUrl,
-    linkUrl,
-    angle: pickedAngle.key,
-  };
+  return { caption, imageUrl, linkUrl, angle: "PRODUCT" };
 }
 
 /**
- * Picks a random active product that was NOT recently posted, generates AI caption + image,
- * and publishes directly to the Facebook Page.
- */
-export async function autoPickAndPublishRandomPost(pageIdOverride?: string): Promise<{
-  id: string;
-  status: string;
-  productName: string;
-  angle: string;
-  permalinkUrl?: string;
-  error?: string;
-}> {
-  const env = getEnv();
-  const pageId = pageIdOverride || env.META_PAGE_ID || "SIMULATOR_PAGE_001";
-
-  const [recentPosts, allProducts] = await Promise.all([
-    prisma.pagePost.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 10,
-      select: { productId: true },
-    }),
-    prisma.product.findMany({
-      where: { isActive: true },
-      select: { id: true, name: true },
-    }),
-  ]);
-
-  if (allProducts.length === 0) {
-    throw new Error("ไม่มีสินค้าในฐานข้อมูลสำหรับสุ่มโพสต์");
-  }
-
-  const recentIds = new Set(recentPosts.map((r) => r.productId).filter(Boolean));
-  const freshPool = allProducts.filter((p) => !recentIds.has(p.id));
-  const pool = freshPool.length > 0 ? freshPool : allProducts;
-  const chosen = pool[Math.floor(Math.random() * pool.length)]!;
-
-  const generated = await generateProductPostCaption(chosen.id);
-  const pub = await publishToFacebookPage({
-    pageId,
-    caption: generated.caption,
-    imageUrl: generated.imageUrl,
-    linkUrl: generated.linkUrl,
-  });
-
-  const saved = await prisma.pagePost.create({
-    data: {
-      pageId,
-      productId: chosen.id,
-      caption: generated.caption,
-      imageUrl: generated.imageUrl,
-      linkUrl: generated.linkUrl,
-      status: pub.success ? "PUBLISHED" : "FAILED",
-      publishedAt: pub.success ? new Date() : null,
-      externalPostId: pub.externalPostId ?? null,
-      permalinkUrl: pub.permalinkUrl ?? null,
-      errorMessage: pub.error ?? null,
-    },
-  });
-
-  return {
-    id: saved.id,
-    status: saved.status,
-    productName: chosen.name,
-    angle: generated.angle,
-    permalinkUrl: saved.permalinkUrl ?? undefined,
-    error: pub.error,
-  };
-}
-
-/**
- * Publishes a post to a Facebook Page using the Official Meta Graph API:
- * - POST /{page-id}/photos (when imageUrl is provided)
- * - POST /{page-id}/feed (text + link post)
- * Requires official `pages_manage_posts` permission on the Page Access Token.
- * NOTE: Meta deprecated the Groups API (`publish_to_groups`) in April 2024,
- * so group sharing must be done via the official Share Dialog in Admin UI.
+ * Publishes a post to a Facebook Page using Official Meta Graph API v21.0:
+ * 1. If imageUrl is provided, downloads the PNG/JPEG and uploads via multipart/form-data (`source`)
+ *    to `POST /{pageId}/photos` (most reliable official method — Facebook doesn't need to crawl our URL).
+ * 2. If `/photos` fails due to token permissions, falls back to `POST /{pageId}/feed` (text post).
  */
 export async function publishToFacebookPage(params: {
   pageId?: string;
@@ -219,94 +217,89 @@ export async function publishToFacebookPage(params: {
     };
   }
 
-  const usePhotoEndpoint =
-    Boolean(params.imageUrl) && !params.imageUrl!.includes("placehold.co");
-  const endpoint = usePhotoEndpoint
-    ? `https://graph.facebook.com/${graphVersion}/${targetPageId}/photos`
-    : `https://graph.facebook.com/${graphVersion}/${targetPageId}/feed`;
+  const formatPermalink = (postId: string) => {
+    const parts = postId.split("_");
+    return parts.length === 2
+      ? `https://www.facebook.com/${parts[0]}/posts/${parts[1]}`
+      : `https://www.facebook.com/${postId}`;
+  };
 
-  const body: Record<string, string> = usePhotoEndpoint
-    ? {
-        url: params.imageUrl!,
-        caption: params.caption,
-        published: "true",
-        access_token: accessToken,
+  // 1. Try Official Photo Upload (`POST /{pageId}/photos`) when imageUrl is available
+  if (params.imageUrl && !params.imageUrl.includes("placehold.co")) {
+    try {
+      const imgRes = await fetch(params.imageUrl);
+      if (imgRes.ok) {
+        const arrayBuf = await imgRes.arrayBuffer();
+        const contentType = imgRes.headers.get("content-type") || "image/png";
+        const form = new FormData();
+        form.append("source", new Blob([arrayBuf], { type: contentType }), "post-image.png");
+        form.append("message", params.caption);
+        form.append("published", "true");
+        form.append("access_token", accessToken);
+
+        const photoRes = await fetch(
+          `https://graph.facebook.com/${graphVersion}/${targetPageId}/photos`,
+          { method: "POST", body: form }
+        );
+        const photoData = (await photoRes.json()) as {
+          id?: string;
+          post_id?: string;
+          error?: { message?: string };
+        };
+
+        if (photoRes.ok) {
+          const postId = photoData.post_id || photoData.id || "";
+          return {
+            success: true,
+            externalPostId: postId,
+            permalinkUrl: formatPermalink(postId),
+            mode: "OFFICIAL_META_API",
+          };
+        }
+
+        logger.warn("page-poster", "Photo upload rejected by Meta, falling back to /feed", {
+          error: photoData.error?.message,
+        });
       }
-    : {
-        message: params.caption,
-        ...(params.linkUrl ? { link: params.linkUrl } : {}),
-        published: "true",
-        access_token: accessToken,
-      };
+    } catch (err) {
+      logger.warn("page-poster", "Photo fetch/upload failed, falling back to /feed", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
 
+  // 2. Publish to `POST /{pageId}/feed` (no link unless explicitly passed)
   try {
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    const feedForm = new URLSearchParams();
+    feedForm.set("message", params.caption);
+    if (params.linkUrl) feedForm.set("link", params.linkUrl);
+    feedForm.set("published", "true");
+    feedForm.set("access_token", accessToken);
 
-    const data = (await res.json()) as {
+    const feedRes = await fetch(
+      `https://graph.facebook.com/${graphVersion}/${targetPageId}/feed`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: feedForm.toString(),
+      }
+    );
+    const feedData = (await feedRes.json()) as {
       id?: string;
       post_id?: string;
       error?: { message?: string };
     };
 
-    if (!res.ok) {
-      const errMsg = data.error?.message ?? `Meta Graph API HTTP ${res.status}`;
-      // If /photos fails (e.g. token permission scope), automatically fallback to /feed with OpenGraph link preview image
-      if (usePhotoEndpoint) {
-        logger.warn("page-poster", "Photo endpoint rejected, falling back to /feed with OG image link", {
-          errMsg,
-        });
-        const feedRes = await fetch(
-          `https://graph.facebook.com/${graphVersion}/${targetPageId}/feed`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              message: params.caption,
-              ...(params.linkUrl ? { link: params.linkUrl } : {}),
-              published: "true",
-              access_token: accessToken,
-            }),
-          }
-        );
-        const feedData = (await feedRes.json()) as {
-          id?: string;
-          post_id?: string;
-          error?: { message?: string };
-        };
-        if (feedRes.ok) {
-          const postId = feedData.post_id || feedData.id || "";
-          const parts = postId.split("_");
-          const permalinkUrl =
-            parts.length === 2
-              ? `https://www.facebook.com/${parts[0]}/posts/${parts[1]}`
-              : `https://www.facebook.com/${postId}`;
-          return {
-            success: true,
-            externalPostId: postId,
-            permalinkUrl,
-            mode: "OFFICIAL_META_API",
-          };
-        }
-      }
-      logger.error("page-poster", "Failed to publish page post", { errMsg });
+    if (!feedRes.ok) {
+      const errMsg = feedData.error?.message ?? `Meta Graph API HTTP ${feedRes.status}`;
       return { success: false, mode: "OFFICIAL_META_API", error: errMsg };
     }
 
-    const postId = data.post_id || data.id || "";
-    const parts = postId.split("_");
-    const permalinkUrl =
-      parts.length === 2
-        ? `https://www.facebook.com/${parts[0]}/posts/${parts[1]}`
-        : `https://www.facebook.com/${postId}`;
-
+    const postId = feedData.post_id || feedData.id || "";
     return {
       success: true,
       externalPostId: postId,
-      permalinkUrl,
+      permalinkUrl: formatPermalink(postId),
       mode: "OFFICIAL_META_API",
     };
   } catch (err) {
@@ -319,8 +312,57 @@ export async function publishToFacebookPage(params: {
 }
 
 /**
- * Executes due SCHEDULED posts, or automatically picks the next active product
- * to publish when triggered by Vercel Cron.
+ * Publishes an autonomous AI & Tech News article (with generated poster image and NO links).
+ */
+export async function autoPickAndPublishRandomPost(pageIdOverride?: string): Promise<{
+  id: string;
+  status: string;
+  productName: string;
+  angle: string;
+  imageUrl: string;
+  permalinkUrl?: string;
+  error?: string;
+}> {
+  const env = getEnv();
+  const pageId = pageIdOverride || env.META_PAGE_ID || "SIMULATOR_PAGE_001";
+
+  const article = await generateAiTechNewsArticle();
+  const pub = await publishToFacebookPage({
+    pageId,
+    caption: article.caption,
+    imageUrl: article.imageUrl,
+    linkUrl: null, // Explicitly NO link
+  });
+
+  const saved = await prisma.pagePost.create({
+    data: {
+      pageId,
+      productId: null,
+      caption: article.caption,
+      imageUrl: article.imageUrl,
+      linkUrl: null,
+      status: pub.success ? "PUBLISHED" : "FAILED",
+      publishedAt: pub.success ? new Date() : null,
+      externalPostId: pub.externalPostId ?? null,
+      permalinkUrl: pub.permalinkUrl ?? null,
+      errorMessage: pub.error ?? null,
+    },
+  });
+
+  return {
+    id: saved.id,
+    status: saved.status,
+    productName: article.title,
+    angle: article.tag,
+    imageUrl: article.imageUrl,
+    permalinkUrl: saved.permalinkUrl ?? undefined,
+    error: pub.error,
+  };
+}
+
+/**
+ * Executes due SCHEDULED posts, or automatically publishes a fresh AI & Tech News
+ * article with generated image when triggered by the 06:00 / 12:00 / 18:00 schedule.
  */
 export async function runAutoPagePostCron(): Promise<{
   publishedCount: number;
@@ -361,8 +403,8 @@ export async function runAutoPagePostCron(): Promise<{
     results.push({ id: post.id, status, permalinkUrl: pub.permalinkUrl, error: pub.error });
   }
 
-  // If no scheduled posts were queued and AUTO_PAGE_POST_ENABLED=true, auto-pick a random non-repeating product + AI caption + image
-  if (duePosts.length === 0 && process.env.AUTO_PAGE_POST_ENABLED === "true") {
+  // Publish autonomous AI & Tech News article unless explicitly disabled (AUTO_PAGE_POST_ENABLED=false)
+  if (duePosts.length === 0 && process.env.AUTO_PAGE_POST_ENABLED !== "false") {
     const autoRes = await autoPickAndPublishRandomPost(env.META_PAGE_ID || "SIMULATOR_PAGE_001");
     results.push({
       id: autoRes.id,

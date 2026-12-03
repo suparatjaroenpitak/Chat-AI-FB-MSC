@@ -697,10 +697,10 @@ export function AdminDashboard() {
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4">
               <div className="text-xs text-emerald-200">
                 <div className="font-bold text-emerald-300">
-                  🤖 โหมดสุ่มโพสต์อัตโนมัติ (Autonomous AI Auto-Post)
+                  🤖 โหมดโพสต์ข่าว AI &amp; เทคโนโลยีอัตโนมัติ (ไม่มีลิงก์ + มีภาพประกอบ)
                 </div>
                 <div>
-                  AI สุ่มสินค้าไม่ซ้ำ + สุ่มสไตล์คอนเทนต์ 5 แบบ + ใช้รูปจริงหรือสร้างภาพโปสเตอร์สินค้าอัตโนมัติ แล้วโพสต์ลงเพจทุกวัน 10:00 น. (เมื่อตั้ง <code>AUTO_PAGE_POST_ENABLED=true</code>)
+                  AI สุ่มหัวข้อข่าว/บทความ AI &amp; เทคโนโลยีไม่ซ้ำ + เจนภาพประกอบ 1200×630 อัตโนมัติ โพสต์ทุกวันเวลา <strong>06:00, 12:00, 18:00 น.</strong> (ผ่าน GitHub Actions Cron)
                 </div>
               </div>
               <button
@@ -709,7 +709,7 @@ export function AdminDashboard() {
                 onClick={() => void triggerAutoRandomPost()}
                 className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
               >
-                🎲 ทดสอบให้ AI สุ่มโพสต์ทันที
+                🎲 ทดสอบโพสต์ข่าว AI + ภาพทันที
               </button>
             </div>
 
